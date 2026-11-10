@@ -1,0 +1,105 @@
+from typing import List, Optional
+import httpx
+from fastapi import APIRouter, HTTPException
+from app.models.reports import UserGameImport
+
+router = APIRouter(prefix="/api/import", tags=["import"])
+
+
+@router.get("/chesscom/{username}", response_model=List[UserGameImport])
+async def import_chesscom_games(username: str):
+    """Fetches the latest games of a Chess.com user."""
+    headers = {"User-Agent": "ChessTok/1.0 (chesstok@personal.dev)"}
+    async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+        # Step 1: get monthly archives
+        archives_url = f"https://api.chess.com/pub/player/{username.lower()}/games/archives"
+        try:
+            resp = await client.get(archives_url)
+            if resp.status_code == 404:
+                raise HTTPException(status_code=404, detail=f"Chess.com user '{username}' not found.")
+            resp.raise_for_status()
+            archives_data = resp.json()
+            archives = archives_data.get("archives", [])
+            if not archives:
+                return []
+        except httpx.HTTPStatusError as e:
+            raise HTTPException(status_code=resp.status_code, detail=f"Chess.com API error: {str(e)}")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to fetch Chess.com archives: {str(e)}")
+
+        # Step 2: fetch latest month archive
+        latest_archive_url = archives[-1]
+        try:
+            games_resp = await client.get(latest_archive_url)
+            games_resp.raise_for_status()
+            games_data = games_resp.json()
+            raw_games = games_data.get("games", [])
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to fetch games list: {str(e)}")
+
+        # Parse and return last 10 games
+        results: List[UserGameImport] = []
+        for g in reversed(raw_games[-10:]):
+            pgn = g.get("pgn", "")
+            if not pgn:
+                continue
+            white_info = g.get("white", {})
+            black_info = g.get("black", {})
+            results.append(
+                UserGameImport(
+                    url=g.get("url", ""),
+                    pgn=pgn,
+                    white=f"{white_info.get('username', 'White')} ({white_info.get('rating', '?')})",
+                    black=f"{black_info.get('username', 'Black')} ({black_info.get('rating', '?')})",
+                    result=f"{white_info.get('result', '')} - {black_info.get('result', '')}",
+                    time_control=g.get("time_class", "blitz"),
+                    date=str(g.get("end_time", "")),
+                )
+            )
+
+        return results
+
+
+@router.get("/lichess/{username}", response_model=List[UserGameImport])
+async def import_lichess_games(username: str):
+    """Fetches the latest games of a Lichess user."""
+    url = f"https://lichess.org/api/games/user/{username}?max=10&pgnInJson=true"
+    headers = {"Accept": "application/x-ndjson", "User-Agent": "ChessTok/1.0"}
+    async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
+        try:
+            resp = await client.get(url)
+            if resp.status_code == 404:
+                raise HTTPException(status_code=404, detail=f"Lichess user '{username}' not found.")
+            resp.raise_for_status()
+            lines = resp.text.strip().split("\n")
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Failed to fetch Lichess games: {str(e)}")
+
+        import json
+        results: List[UserGameImport] = []
+        for line in lines:
+            if not line.strip():
+                continue
+            try:
+                g = json.loads(line)
+                pgn = g.get("pgn", "")
+                players = g.get("players", {})
+                w = players.get("white", {})
+                b = players.get("black", {})
+                winner = g.get("winner", "draw")
+                
+                results.append(
+                    UserGameImport(
+                        url=f"https://lichess.org/{g.get('id', '')}",
+                        pgn=pgn,
+                        white=f"{w.get('user', {}).get('name', 'White')} ({w.get('rating', '?')})",
+                        black=f"{b.get('user', {}).get('name', 'Black')} ({b.get('rating', '?')})",
+                        result=f"Winner: {winner}",
+                        time_control=g.get("speed", "blitz"),
+                        date=str(g.get("createdAt", "")),
+                    )
+                )
+            except Exception:
+                continue
+
+        return results
