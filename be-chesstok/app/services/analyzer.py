@@ -1,5 +1,6 @@
 import logging
 import math
+import threading
 from typing import Any, Dict, Optional
 
 import chess
@@ -36,6 +37,7 @@ class EngineEvaluator:
     def __init__(self) -> None:
         self.engine_path = config.engine.engine_path
         self.default_depth = config.engine.depth
+        self._lock = threading.Lock()
         self._engine: Optional[chess.engine.SimpleEngine] = None
 
     @property
@@ -87,14 +89,14 @@ class EngineEvaluator:
         """
         search_depth = depth or self.default_depth
 
-        if self._engine is not None:
+        with self._lock:
+            if not self._engine:
+                raise RuntimeError("Stockfish unavailable. Restart the backend and try again.")
             try:
                 limit = chess.engine.Limit(depth=search_depth)
                 infos = self._engine.analyse(board, limit, multipv=multipv)
-                
-                # If single PV analysis, infos is a dict. If multiPV, infos is a list of dicts.
-                if isinstance(infos, dict):
-                    infos = [infos]
+                if not infos or infos[0].get("score") is None:
+                    raise RuntimeError("Missing engine score")
 
                 top_lines = []
                 best_move_uci = None
@@ -147,12 +149,11 @@ class EngineEvaluator:
                 }
             except Exception as e:
                 logger.error(f"Engine evaluation error: {e}")
+                self.close()
+                raise RuntimeError("Stockfish analysis failed. Restart the backend and try again.") from e
 
-        # Fallback heuristic evaluation if engine failed or unavailable
-        return self._heuristic_evaluate(board)
-
-    def _heuristic_evaluate(self, board: chess.Board) -> Dict[str, Any]:
-        """Simple material + piece-square heuristic evaluation fallback."""
+    def material_evaluation(self, board: chess.Board) -> Dict[str, Any]:
+        """Used only for built-in games when Stockfish is unavailable at startup."""
         if board.is_checkmate():
             mate_in = -1 if board.turn == chess.WHITE else 1
             return {
@@ -187,19 +188,14 @@ class EngineEvaluator:
         black_material = sum(len(board.pieces(pt, chess.BLACK)) * val for pt, val in piece_values.items())
         diff_cp = white_material - black_material
 
-        legal_moves = list(board.legal_moves)
-        best_move = legal_moves[0] if legal_moves else None
-        best_uci = best_move.uci() if best_move else None
-        best_san = board.san(best_move) if best_move else None
-
         win_chance = centipawns_to_win_chance(diff_cp, None)
 
         return {
             "score_cp": diff_cp,
             "mate_in": None,
             "win_chance_white": win_chance,
-            "best_move_uci": best_uci,
-            "best_move_san": best_san,
+            "best_move_uci": None,
+            "best_move_san": None,
             "top_lines": [],
         }
 

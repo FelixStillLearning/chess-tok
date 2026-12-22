@@ -69,6 +69,7 @@ export interface Comment {
 }
 
 export interface FeedReel {
+  analysis_source?: 'stockfish' | 'material' | 'unknown';
   id: string;
   title: string;
   subtitle: string;

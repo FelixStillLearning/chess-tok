@@ -32,6 +32,8 @@ def analyze_pgn_endpoint(payload: PGNAnalysisRequest) -> GameAnalysis:
         if payload.create_reel:
             feed_service.add_custom_game_reel(analysis)
         return analysis
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error analyzing game: {str(e)}") from e
 
@@ -40,6 +42,8 @@ def analyze_pgn_endpoint(payload: PGNAnalysisRequest) -> GameAnalysis:
 def analyze_fen_endpoint(payload: FENAnalysisRequest) -> FENAnalysisResponse:
     try:
         board = chess.Board(payload.fen)
+        if not board.is_valid():
+            raise ValueError("Invalid position")
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid FEN string") from None
 
@@ -54,5 +58,7 @@ def analyze_fen_endpoint(payload: FENAnalysisRequest) -> FENAnalysisResponse:
             win_chance_white=res.get("win_chance_white", 50.0),
             top_lines=res.get("top_lines", []),
         )
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Engine evaluation error: {str(e)}") from e

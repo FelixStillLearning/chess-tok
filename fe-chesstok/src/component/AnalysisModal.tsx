@@ -3,6 +3,7 @@ import { X, Sparkles, AlertTriangle, AlertOctagon, Star, Trophy, Copy, CheckChec
 import { GameAccuracy, KeyMoment, MoveEvaluation } from '../types';
 
 interface AnalysisModalProps {
+  analysisSource?: 'stockfish' | 'material' | 'unknown';
   isOpen: boolean;
   onClose: () => void;
   whitePlayer: string;
@@ -16,6 +17,7 @@ interface AnalysisModalProps {
 
 export const AnalysisModal: React.FC<AnalysisModalProps> = ({
   isOpen,
+  analysisSource,
   onClose,
   whitePlayer,
   blackPlayer,
@@ -46,7 +48,7 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
             <h3 className="text-base font-extrabold text-white tracking-wide">
-              Stockfish Game Review
+              {analysisSource === 'stockfish' ? 'Stockfish Game Review' : analysisSource === 'material' ? 'Material-only review' : 'Game review · engine unknown'}
             </h3>
           </div>
           <button

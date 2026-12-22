@@ -1,11 +1,11 @@
 from typing import Annotated, List
 
 import httpx
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Request
 
 from app.models.reports import ImportJobResponse, PGNAnalysisRequest, UserGameImport
 from app.services.analyzer import evaluator
-from app.services.import_jobs import import_job_manager
+from app.services.import_jobs import ImportJobManager
 from app.services.parser import parse_pgn_text
 
 Username = Annotated[str, Path(pattern=r"^[a-zA-Z0-9_-]{1,50}$")]
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/import", tags=["import"])
 
 
 @router.post("/analyze", response_model=ImportJobResponse, status_code=202)
-def start_import_analysis(payload: PGNAnalysisRequest) -> ImportJobResponse:
+def start_import_analysis(request: Request, payload: PGNAnalysisRequest) -> ImportJobResponse:
     """Starts background Stockfish analysis for an imported PGN and creates up to 3 reels."""
     if not evaluator.is_available:
         raise HTTPException(
@@ -30,32 +30,20 @@ def start_import_analysis(payload: PGNAnalysisRequest) -> ImportJobResponse:
     if not parsed.moves:
         raise HTTPException(status_code=400, detail="PGN has no valid moves.")
 
-    job = import_job_manager.start_job(parsed, depth=payload.depth or 10)
-    return ImportJobResponse(
-        job_id=job.job_id,
-        status=job.status,
-        progress=job.progress,
-        current_ply=job.current_ply,
-        total_plies=job.total_plies,
-        reel_ids=job.reel_ids,
-        error=job.error,
-    )
+    manager: ImportJobManager = request.app.state.imports
+    job = manager.start_job(parsed, depth=payload.depth or 10)
+    if job is None:
+        raise HTTPException(status_code=429, detail="Import queue full. Please try again shortly.")
+    return job
 
 
 @router.get("/jobs/{job_id}", response_model=ImportJobResponse)
-def get_import_job_status(job_id: str) -> ImportJobResponse:
-    job = import_job_manager.get_job(job_id)
+def get_import_job_status(request: Request, job_id: str) -> ImportJobResponse:
+    manager: ImportJobManager = request.app.state.imports
+    job = manager.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Import job not found")
-    return ImportJobResponse(
-        job_id=job.job_id,
-        status=job.status,
-        progress=job.progress,
-        current_ply=job.current_ply,
-        total_plies=job.total_plies,
-        reel_ids=job.reel_ids,
-        error=job.error,
-    )
+    return job
 
 
 @router.get("/chesscom/{username}", response_model=List[UserGameImport])

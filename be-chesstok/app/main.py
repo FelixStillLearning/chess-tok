@@ -13,18 +13,19 @@ from app.api.import_game import router as import_router
 from app.core.config import config
 from app.services.analyzer import evaluator
 from app.services.feed_service import feed_service
+from app.services.import_jobs import ImportJobManager
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     evaluator.start()
-    feed_service.load()
-    # Startup: Stockfish evaluator & initial reels are initialized
-    print(f"🚀 ChessTok Backend initialized! Stockfish: {evaluator.engine_path}")
-    yield
-    # Shutdown
-    evaluator.close()
-    print("👋 ChessTok Engine closed.")
+    app.state.imports = ImportJobManager()
+    try:
+        feed_service.load()
+        yield
+    finally:
+        app.state.imports.close()
+        evaluator.close()
 
 
 app = FastAPI(
@@ -57,7 +58,7 @@ def health_check() -> dict[str, Any]:
         "status": "healthy",
         "app": "ChessTok API",
         "stockfish_path": evaluator.engine_path,
-        "engine_active": evaluator._engine is not None,
+        "engine_active": evaluator.is_available,
         "feed_count": len(feed_service.get_feed()),
     }
 

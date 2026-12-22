@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from app.models.evaluation import Comment, FeedReel
+from app.models.reports import ImportJobResponse
 
 
 class ReelStorage:
@@ -34,6 +35,14 @@ class ReelStorage:
                     sort_order INTEGER NOT NULL DEFAULT 0
                 );
 
+                CREATE TABLE IF NOT EXISTS import_jobs (
+                    id TEXT PRIMARY KEY,
+                    payload TEXT NOT NULL
+                );
+                UPDATE import_jobs SET payload = json_set(payload, '$.status', 'failed',
+                    '$.error', 'Import interrupted. Please try again.')
+                WHERE json_extract(payload, '$.status') = 'queued';
+
                 CREATE TABLE IF NOT EXISTS comments (
                     id TEXT PRIMARY KEY,
                     reel_id TEXT NOT NULL,
@@ -48,10 +57,17 @@ class ReelStorage:
                 """
             )
 
-    def has_reel(self, reel_id: str) -> bool:
+    def save_job(self, job: ImportJobResponse) -> None:
         with self._connect() as conn:
-            row = conn.execute("SELECT 1 FROM reels WHERE id = ?", (reel_id,)).fetchone()
-            return row is not None
+            conn.execute("INSERT OR REPLACE INTO import_jobs VALUES (?, ?)", (job.job_id, job.model_dump_json()))
+            conn.execute("""DELETE FROM import_jobs WHERE rowid IN (
+                SELECT rowid FROM import_jobs WHERE json_extract(payload, '$.status') != 'queued'
+                ORDER BY rowid DESC LIMIT -1 OFFSET 100)""")
+
+    def get_job(self, job_id: str) -> ImportJobResponse | None:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM import_jobs WHERE id = ?", (job_id,)).fetchone()
+            return ImportJobResponse.model_validate_json(row["payload"]) if row else None
 
     def next_sort_order(self) -> int:
         with self._connect() as conn:

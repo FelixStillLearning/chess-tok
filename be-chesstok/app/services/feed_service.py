@@ -8,6 +8,7 @@ from app.models.evaluation import (
     GameAnalysis,
     MoveClassification,
 )
+from app.services.analyzer import evaluator
 from app.services.classifier import analyze_game, generate_viral_caption
 from app.services.parser import parse_pgn_text
 from app.services.storage import ReelStorage
@@ -118,23 +119,27 @@ PRELOADED_PGNS: List[Dict[str, Any]] = [
 
 class FeedService:
     def __init__(self, storage: Optional[ReelStorage] = None) -> None:
-        self._storage = storage or ReelStorage(config.db_path)
+        self.storage = storage or ReelStorage(config.db_path)
 
     def set_storage(self, storage: ReelStorage) -> None:
-        self._storage = storage
+        self.storage = storage
 
     def load(self) -> None:
-        self._storage.init_schema()
+        self.storage.init_schema()
         total = len(PRELOADED_PGNS)
         for idx, item in enumerate(PRELOADED_PGNS):
-            if self._storage.has_reel(item["id"]):
+            saved = self.storage.get_reel(item["id"])
+            if saved and (saved.analysis_source == "stockfish" or
+                          (saved.analysis_source == "material" and not evaluator.is_available)):
                 continue
             try:
                 parsed = parse_pgn_text(item["pgn"])
-                analysis = analyze_game(parsed, depth=10)
+                material_only = not evaluator.is_available
+                analysis = analyze_game(parsed, depth=10, material_only=material_only)
 
                 reel = FeedReel(
                     id=item["id"],
+                    analysis_source="material" if material_only else "stockfish",
                     title=item["title"],
                     subtitle=item["subtitle"],
                     caption=item["caption"],
@@ -160,21 +165,21 @@ class FeedService:
                     puzzle_hint=item.get("puzzle_hint"),
                     comments=item.get("comments", []),
                 )
-                self._storage.save_reel(reel, sort_order=total - idx)
+                self.storage.save_reel(reel, sort_order=total - idx)
             except Exception as e:
                 print(f"Error initializing preloaded reel {item['id']}: {e}")
 
     def get_feed(self, category: Optional[str] = None) -> List[FeedReel]:
-        return self._storage.list_reels(category=category)
+        return self.storage.list_reels(category=category)
 
     def get_reel(self, reel_id: str) -> Optional[FeedReel]:
-        return self._storage.get_reel(reel_id)
+        return self.storage.get_reel(reel_id)
 
     def toggle_like(self, reel_id: str) -> Optional[FeedReel]:
-        return self._storage.toggle_like(reel_id)
+        return self.storage.toggle_like(reel_id)
 
     def toggle_bookmark(self, reel_id: str) -> Optional[FeedReel]:
-        return self._storage.toggle_bookmark(reel_id)
+        return self.storage.toggle_bookmark(reel_id)
 
     def add_comment(self, reel_id: str, author: str, text: str) -> Optional[Comment]:
         new_comment = Comment(
@@ -185,7 +190,7 @@ class FeedService:
             likes=0,
             time_ago="Just now",
         )
-        return self._storage.add_comment(reel_id, new_comment)
+        return self.storage.add_comment(reel_id, new_comment)
 
     def add_custom_game_reel(self, analysis: GameAnalysis) -> FeedReel:
         """Creates a viral ChessTok reel from a newly analyzed game."""
@@ -195,6 +200,7 @@ class FeedService:
 
         new_reel = FeedReel(
             id=f"user_{analysis.id}",
+            analysis_source="stockfish",
             title=title,
             subtitle=subtitle,
             caption=f"Game review between {analysis.white} and {analysis.black}! Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%. #chesstok #analysis",
@@ -217,7 +223,7 @@ class FeedService:
             comments=[],
         )
         # Prepend to feed so it shows up at the top
-        self._storage.save_reel(new_reel)
+        self.storage.save_reel(new_reel)
         return new_reel
 
     def create_reels_from_analysis(self, analysis: GameAnalysis, max_reels: int = 3) -> List[FeedReel]:
@@ -249,6 +255,7 @@ class FeedService:
 
             reel = FeedReel(
                 id=f"user_{analysis.id}_km_{km.ply}",
+                analysis_source="stockfish",
                 title=title,
                 subtitle=f"{analysis.white} vs {analysis.black} ({analysis.result})",
                 caption=f"{km.description} | Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%. #chesstok #analysis",
@@ -270,7 +277,7 @@ class FeedService:
                 accuracy=analysis.accuracy,
                 comments=[],
             )
-            self._storage.save_reel(reel)
+            self.storage.save_reel(reel)
             created.append(reel)
 
         return created

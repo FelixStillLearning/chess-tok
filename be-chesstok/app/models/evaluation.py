@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 from pydantic import BaseModel, Field
 
@@ -76,6 +76,7 @@ class Comment(BaseModel):
 
 
 class FeedReel(BaseModel):
+    analysis_source: Literal["stockfish", "material", "unknown"] = "unknown"
     id: str
     title: str
     subtitle: str

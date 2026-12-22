@@ -162,6 +162,7 @@ def analyze_game(
     parsed_game: ParsedGame,
     depth: int = 12,
     on_progress: Optional[Callable[[int, int], None]] = None,
+    material_only: bool = False,
 ) -> GameAnalysis:
     """
     Performs full move-by-move engine evaluation and classification for a game.
@@ -175,8 +176,12 @@ def analyze_game(
     white_losses: List[float] = []
     black_losses: List[float] = []
 
-    # Initial evaluation
-    current_eval = evaluator.evaluate_position(board, depth=depth)
+    def evaluate() -> Dict[str, Any]:
+        if material_only:
+            return evaluator.material_evaluation(board)
+        return evaluator.evaluate_position(board, depth=depth)
+
+    current_eval = evaluate()
     total_moves = len(parsed_game.moves)
 
     for idx, parsed_move in enumerate(parsed_game.moves):
@@ -189,7 +194,7 @@ def analyze_game(
         fen_after = board.fen()
 
         # Evaluate after move
-        next_eval = evaluator.evaluate_position(board, depth=depth)
+        next_eval = evaluate()
 
         # Classify
         classification, is_sac, commentary = classify_move(

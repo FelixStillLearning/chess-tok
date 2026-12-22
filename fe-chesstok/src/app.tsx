@@ -427,7 +427,7 @@ export default function App() {
             className="mx-3 mt-12 -mb-10 z-20 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] font-semibold flex items-center gap-2"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-            <span>Stockfish unavailable — using material fallback; game import disabled.</span>
+            <span>Stockfish unavailable — game import disabled. Built-in games may use material only.</span>
           </div>
         )}
 
@@ -569,6 +569,7 @@ export default function App() {
           />
 
           <AnalysisModal
+            analysisSource={currentReel.analysis_source}
             isOpen={isAnalysisOpen}
             onClose={() => setIsAnalysisOpen(false)}
             whitePlayer={currentReel.white_player}
