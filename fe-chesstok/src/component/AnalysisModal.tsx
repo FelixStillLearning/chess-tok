@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, Sparkles, AlertTriangle, AlertOctagon, Check, Star, Trophy, Copy, CheckCheck } from 'lucide-react';
+import { X, Sparkles, AlertTriangle, AlertOctagon, Star, Trophy, Copy, CheckCheck } from 'lucide-react';
 import { GameAccuracy, KeyMoment, MoveEvaluation } from '../types';
 
 interface AnalysisModalProps {
@@ -19,7 +19,6 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
   onClose,
   whitePlayer,
   blackPlayer,
-  result,
   accuracy,
   keyMoments,
   moves,

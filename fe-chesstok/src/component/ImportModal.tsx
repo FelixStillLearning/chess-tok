@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, UploadCloud, Globe, Loader2, Sparkles, ChevronRight } from 'lucide-react';
+import { X, UploadCloud, Loader2, Sparkles, ChevronRight } from 'lucide-react';
 import { analyzePGN, importChessCom, importLichess } from '../services/api';
 import { UserGameImport } from '../types';
 
@@ -32,8 +32,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       await analyzePGN(pgn.trim(), 10, true);
       onGameImported();
       onClose();
-    } catch (err: any) {
-      setError(err.message || 'Analysis failed');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Analysis failed');
     } finally {
       setAnalyzing(false);
     }
@@ -53,8 +53,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       if (games.length === 0) {
         setError(`No recent games found for ${username}`);
       }
-    } catch (err: any) {
-      setError(err.message || 'Failed to fetch games');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch games');
     } finally {
       setLoading(false);
     }

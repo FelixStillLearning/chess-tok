@@ -1,13 +1,15 @@
-from typing import List, Optional
+from typing import List
+
 import httpx
 from fastapi import APIRouter, HTTPException
+
 from app.models.reports import UserGameImport
 
 router = APIRouter(prefix="/api/import", tags=["import"])
 
 
 @router.get("/chesscom/{username}", response_model=List[UserGameImport])
-async def import_chesscom_games(username: str):
+async def import_chesscom_games(username: str) -> List[UserGameImport]:
     """Fetches the latest games of a Chess.com user."""
     headers = {"User-Agent": "ChessTok/1.0 (chesstok@personal.dev)"}
     async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
@@ -23,9 +25,9 @@ async def import_chesscom_games(username: str):
             if not archives:
                 return []
         except httpx.HTTPStatusError as e:
-            raise HTTPException(status_code=resp.status_code, detail=f"Chess.com API error: {str(e)}")
+            raise HTTPException(status_code=resp.status_code, detail=f"Chess.com API error: {str(e)}") from e
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to fetch Chess.com archives: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch Chess.com archives: {str(e)}") from e
 
         # Step 2: fetch latest month archive
         latest_archive_url = archives[-1]
@@ -35,7 +37,7 @@ async def import_chesscom_games(username: str):
             games_data = games_resp.json()
             raw_games = games_data.get("games", [])
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to fetch games list: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch games list: {str(e)}") from e
 
         # Parse and return last 10 games
         results: List[UserGameImport] = []
@@ -61,7 +63,7 @@ async def import_chesscom_games(username: str):
 
 
 @router.get("/lichess/{username}", response_model=List[UserGameImport])
-async def import_lichess_games(username: str):
+async def import_lichess_games(username: str) -> List[UserGameImport]:
     """Fetches the latest games of a Lichess user."""
     url = f"https://lichess.org/api/games/user/{username}?max=10&pgnInJson=true"
     headers = {"Accept": "application/x-ndjson", "User-Agent": "ChessTok/1.0"}
@@ -73,7 +75,7 @@ async def import_lichess_games(username: str):
             resp.raise_for_status()
             lines = resp.text.strip().split("\n")
         except Exception as e:
-            raise HTTPException(status_code=500, detail=f"Failed to fetch Lichess games: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to fetch Lichess games: {str(e)}") from e
 
         import json
         results: List[UserGameImport] = []

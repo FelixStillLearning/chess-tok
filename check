@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Runs every lint, type check, test and build. Used by pre-commit and CI.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+
+PY=python3
+for venv in .venv-linux .venv; do
+    if [ -x "be-chesstok/$venv/bin/python" ]; then PY="$PWD/be-chesstok/$venv/bin/python"; break; fi
+done
+
+(cd be-chesstok && "$PY" -m ruff check . && "$PY" -m mypy && "$PY" -m pytest -q)
+(cd fe-chesstok && npm run --silent lint && npm run --silent typecheck && npm test --silent && npm run --silent build)
+echo "All checks passed."

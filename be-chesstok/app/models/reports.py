@@ -1,6 +1,6 @@
-from typing import Optional, List
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
-from app.models.evaluation import GameAnalysis, MoveEvaluation, Comment, FeedReel
 
 
 class PGNAnalysisRequest(BaseModel):
@@ -21,7 +21,7 @@ class FENAnalysisResponse(BaseModel):
     score_cp: Optional[int]
     mate_in: Optional[int]
     win_chance_white: float
-    top_lines: List[dict] = Field(default_factory=list)
+    top_lines: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 class AddCommentRequest(BaseModel):

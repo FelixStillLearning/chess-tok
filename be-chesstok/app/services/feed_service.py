@@ -1,20 +1,16 @@
 import uuid
-from typing import List, Optional, Dict
-from app.models.evaluation import (
-    FeedReel,
-    MoveEvaluation,
-    MoveClassification,
-    KeyMoment,
-    Comment,
-    GameAccuracy,
-    PlayerAccuracyCounts,
-)
-from app.services.parser import parse_pgn_text
-from app.services.classifier import analyze_game, generate_viral_caption
+from typing import Any, Dict, List, Optional
 
+from app.models.evaluation import (
+    Comment,
+    FeedReel,
+    GameAnalysis,
+)
+from app.services.classifier import analyze_game, generate_viral_caption
+from app.services.parser import parse_pgn_text
 
 # Initial curated viral reels for the ChessTok feed
-PRELOADED_PGNS = [
+PRELOADED_PGNS: List[Dict[str, Any]] = [
     {
         "id": "reel_opera_game",
         "title": "Paul Morphy's Immortal Opera Game 🎭👑",
@@ -130,11 +126,10 @@ PRELOADED_PGNS = [
 
 
 class FeedService:
-    def __init__(self):
+    def __init__(self) -> None:
         self._reels: Dict[str, FeedReel] = {}
-        self._init_reels()
 
-    def _init_reels(self):
+    def load(self) -> None:
         for item in PRELOADED_PGNS:
             try:
                 parsed = parse_pgn_text(item["pgn"])

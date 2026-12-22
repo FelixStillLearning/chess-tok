@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Chess, Square } from 'chess.js';
 import { ChessPiece } from './PieceIcons';
 import { MoveClassification } from '../types';
@@ -28,32 +28,29 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   solutionMove,
   onSolved,
 }) => {
-  const [chess, setChess] = useState<Chess>(() => new Chess(fen));
-  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
-  const [legalMoves, setLegalMoves] = useState<Square[]>([]);
-
-  useEffect(() => {
+  const chess = useMemo(() => {
     try {
-      const c = new Chess(fen);
-      setChess(c);
-      setSelectedSquare(null);
-      setLegalMoves([]);
-    } catch (e) {
+      return new Chess(fen);
+    } catch {
       console.error('Invalid FEN loaded:', fen);
+      return null;
     }
   }, [fen]);
+
+  const [selection, setSelection] = useState<{ fen: string; square: Square; legalMoves: Square[] } | null>(null);
+  const selectedSquare = selection?.fen === fen ? selection.square : null;
+  const legalMoves = selection?.fen === fen ? selection.legalMoves : [];
 
   const files = isFlipped ? [...FILES].reverse() : FILES;
   const ranks = isFlipped ? [...RANKS].reverse() : RANKS;
 
   const handleSquareClick = (square: Square) => {
-    if (!isInteractive) return;
+    if (!isInteractive || !chess) return;
 
     // If square already selected, try to move
     if (selectedSquare) {
       if (selectedSquare === square) {
-        setSelectedSquare(null);
-        setLegalMoves([]);
+        setSelection(null);
         return;
       }
 
@@ -72,11 +69,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           if (solutionMove && moveAttempt.lan === solutionMove) {
             if (onSolved) onSolved();
           }
-          setSelectedSquare(null);
-          setLegalMoves([]);
+          setSelection(null);
           return;
         }
-      } catch (err) {
+      } catch {
         // illegal move
       }
     }
@@ -84,12 +80,10 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     // Select piece
     const piece = chess.get(square);
     if (piece && piece.color === chess.turn()) {
-      setSelectedSquare(square);
       const moves = chess.moves({ square, verbose: true }).map((m) => m.to as Square);
-      setLegalMoves(moves);
+      setSelection({ fen, square, legalMoves: moves });
     } else {
-      setSelectedSquare(null);
-      setLegalMoves([]);
+      setSelection(null);
     }
   };
 
@@ -153,7 +147,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
 
   // Find checked king
   let checkedKingSquare: Square | null = null;
-  if (chess.inCheck()) {
+  if (chess && chess.inCheck()) {
     const turnColor = chess.turn();
     for (const r of RANKS) {
       for (const f of FILES) {
@@ -188,7 +182,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           files.map((file, fileIdx) => {
             const square = `${file}${rank}` as Square;
             const isLight = (rankIdx + fileIdx) % 2 === 0;
-            const piece = chess.get(square);
+            const piece = chess ? chess.get(square) : null;
             const isSelected = selectedSquare === square;
             const isLastMove = lastMove && (lastMove.from === square || lastMove.to === square);
             const isCheckedKing = checkedKingSquare === square;

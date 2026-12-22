@@ -1,16 +1,22 @@
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.analyze import router as analyze_router
+from app.api.feed import router as feed_router
+from app.api.import_game import router as import_router
 from app.core.config import config
 from app.services.analyzer import evaluator
 from app.services.feed_service import feed_service
-from app.api.feed import router as feed_router
-from app.api.analyze import router as analyze_router
-from app.api.import_game import router as import_router
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    evaluator.start()
+    feed_service.load()
     # Startup: Stockfish evaluator & initial reels are initialized
     print(f"🚀 ChessTok Backend initialized! Stockfish: {evaluator.engine_path}")
     yield
@@ -42,7 +48,7 @@ app.include_router(import_router)
 
 
 @app.get("/api/health")
-def health_check():
+def health_check() -> dict[str, Any]:
     return {
         "status": "healthy",
         "app": "ChessTok API",

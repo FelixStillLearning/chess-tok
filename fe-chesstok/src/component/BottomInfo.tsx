@@ -42,7 +42,6 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
   blackElo,
   result,
   title,
-  subtitle,
   caption,
   hashtags,
   soundTitle,

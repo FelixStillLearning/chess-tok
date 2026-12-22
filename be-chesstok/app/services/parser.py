@@ -1,7 +1,8 @@
 import io
+from typing import Dict, List, Optional
+
 import chess
 import chess.pgn
-from typing import Optional, List, Dict, Any
 
 
 class ParsedMove:
@@ -92,7 +93,7 @@ def parse_pgn_text(pgn_text: str) -> ParsedGame:
     moves: List[ParsedMove] = []
 
     ply = 0
-    node = game
+    node: chess.pgn.GameNode = game
     while node.variations:
         next_node = node.variation(0)
         move = next_node.move

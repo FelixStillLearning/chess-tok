@@ -1,8 +1,10 @@
-import math
 import logging
-from typing import Optional, Dict, Any, List, Tuple
+import math
+from typing import Any, Dict, Optional
+
 import chess
 import chess.engine
+
 from app.core.config import config
 
 logger = logging.getLogger("chesstok.analyzer")
@@ -31,13 +33,14 @@ def centipawns_to_win_chance(score_cp: Optional[int], mate_in: Optional[int]) ->
 
 
 class EngineEvaluator:
-    def __init__(self):
+    def __init__(self) -> None:
         self.engine_path = config.engine.engine_path
         self.default_depth = config.engine.depth
         self._engine: Optional[chess.engine.SimpleEngine] = None
-        self._init_engine()
 
-    def _init_engine(self):
+    def start(self) -> None:
+        if self._engine is not None:
+            return
         if not self.engine_path:
             logger.warning("Stockfish engine path not resolved. Using fallback heuristic evaluator.")
             return
@@ -54,7 +57,7 @@ class EngineEvaluator:
             logger.error(f"Failed to start Stockfish engine at {self.engine_path}: {e}")
             self._engine = None
 
-    def close(self):
+    def close(self) -> None:
         if self._engine:
             try:
                 self._engine.quit()
@@ -92,8 +95,8 @@ class EngineEvaluator:
                 top_lines = []
                 best_move_uci = None
                 best_move_san = None
-                score_cp = 0
-                mate_in = None
+                score_cp: Optional[int] = 0
+                mate_in: Optional[int] = None
 
                 for idx, info in enumerate(infos):
                     pv = info.get("pv", [])

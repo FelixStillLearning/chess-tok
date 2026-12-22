@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { FeedReel, MoveEvaluation } from './types';
 import { fetchFeed, toggleLike, toggleBookmark, postComment } from './services/api';
 import { sounds } from './services/audio';
@@ -26,7 +26,6 @@ export default function App() {
 
   // Interactive / puzzle state
   const [isInteractive, setIsInteractive] = useState(false);
-  const [puzzleSolved, setPuzzleSolved] = useState(false);
 
   // Modals & drawers
   const [isCommentsOpen, setIsCommentsOpen] = useState(false);
@@ -42,6 +41,26 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 2500);
   };
 
+  const applyReelDefaults = useCallback((reel: FeedReel | undefined) => {
+    setIsPlaying(false);
+    if (!reel || !reel.moves || reel.moves.length === 0) {
+      setIsInteractive(false);
+      setCurrentPly(0);
+      return;
+    }
+    if (reel.puzzle_mode) {
+      setIsInteractive(true);
+      setCurrentPly(0);
+    } else if (reel.key_moments && reel.key_moments.length > 0) {
+      setIsInteractive(false);
+      const firstKm = reel.key_moments[0];
+      setCurrentPly(Math.max(0, firstKm.ply - 2));
+    } else {
+      setIsInteractive(false);
+      setCurrentPly(0);
+    }
+  }, []);
+
   // Load feed from backend
   const loadFeed = useCallback(async (cat: string) => {
     setLoading(true);
@@ -49,44 +68,41 @@ export default function App() {
       const data = await fetchFeed(cat);
       setFeed(data);
       setCurrentIndex(0);
-      setCurrentPly(0);
-      setIsPlaying(false);
+      applyReelDefaults(data[0]);
     } catch (e) {
       console.error('Error fetching feed:', e);
       showToast('Backend offline - Make sure ChessTok API is running.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyReelDefaults]);
 
   useEffect(() => {
-    loadFeed(activeCategory);
-  }, [activeCategory, loadFeed]);
+    let cancelled = false;
+    fetchFeed(activeCategory)
+      .then((data) => {
+        if (cancelled) return;
+        setFeed(data);
+        setCurrentIndex(0);
+        applyReelDefaults(data[0]);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        console.error('Error fetching feed:', e);
+        showToast('Backend offline - Make sure ChessTok API is running.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, applyReelDefaults]);
 
   const currentReel: FeedReel | undefined = feed[currentIndex];
 
-  // Auto-set starting ply (if key moments exist, jump to the first key moment or move 0)
-  useEffect(() => {
-    if (currentReel && currentReel.moves && currentReel.moves.length > 0) {
-      // If puzzle mode, start at puzzle FEN or move 0
-      if (currentReel.puzzle_mode) {
-        setIsInteractive(true);
-        setCurrentPly(0);
-      } else if (currentReel.key_moments && currentReel.key_moments.length > 0) {
-        // Jump close to first key moment or move 0
-        const firstKm = currentReel.key_moments[0];
-        const startPly = Math.max(0, firstKm.ply - 2);
-        setCurrentPly(startPly);
-      } else {
-        setCurrentPly(0);
-      }
-      setIsPlaying(false);
-      setPuzzleSolved(false);
-    }
-  }, [currentIndex, currentReel]);
-
   // Current move object and FEN
-  const moves = currentReel?.moves || [];
+  const moves = useMemo(() => currentReel?.moves ?? [], [currentReel]);
   const currentMove: MoveEvaluation | null = moves[currentPly] || null;
   const currentFen = currentMove
     ? currentMove.fen_after
@@ -146,17 +162,21 @@ export default function App() {
   // Switch reels (Next / Prev)
   const handleNextReel = useCallback(() => {
     if (currentIndex < feed.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
+      const nextIdx = currentIndex + 1;
+      setCurrentIndex(nextIdx);
+      applyReelDefaults(feed[nextIdx]);
       sounds.playMove();
     }
-  }, [currentIndex, feed.length]);
+  }, [currentIndex, feed, applyReelDefaults]);
 
   const handlePrevReel = useCallback(() => {
     if (currentIndex > 0) {
-      setCurrentIndex((prev) => prev - 1);
+      const prevIdx = currentIndex - 1;
+      setCurrentIndex(prevIdx);
+      applyReelDefaults(feed[prevIdx]);
       sounds.playMove();
     }
-  }, [currentIndex]);
+  }, [currentIndex, feed, applyReelDefaults]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -259,7 +279,6 @@ export default function App() {
 
   // Puzzle solved handler
   const handlePuzzleSolved = () => {
-    setPuzzleSolved(true);
     sounds.playSuccess();
     showToast('🎉 Brilliant! Puzzle Solved!');
   };
@@ -287,7 +306,10 @@ export default function App() {
         {/* Top Header Tabs */}
         <HeaderTabs
           activeTab={activeCategory}
-          onSelectTab={(cat) => setActiveCategory(cat)}
+          onSelectTab={(cat) => {
+            setLoading(true);
+            setActiveCategory(cat);
+          }}
           onOpenImport={() => setIsImportOpen(true)}
         />
 

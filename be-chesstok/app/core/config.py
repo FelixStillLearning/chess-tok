@@ -1,8 +1,9 @@
 import os
-import sys
 import shutil
+import sys
+from dataclasses import dataclass, field
 from pathlib import Path
-from dataclasses import dataclass
+
 from dotenv import load_dotenv
 
 # Load .env file
@@ -64,7 +65,7 @@ class EngineConfig:
     threads: int = 2
     hash_size_mb: int = 128
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         if self.engine_path is None:
             self.engine_path = resolve_stockfish_path()
         self.depth = int(os.getenv("ENGINE_DEPTH", "12"))
@@ -76,11 +77,7 @@ class EngineConfig:
 class AppConfig:
     host: str = os.getenv("HOST", "0.0.0.0")
     port: int = int(os.getenv("PORT", "8000"))
-    engine: EngineConfig = None
-
-    def __post_init__(self):
-        if self.engine is None:
-            self.engine = EngineConfig()
+    engine: EngineConfig = field(default_factory=EngineConfig)
 
 
 config = AppConfig()

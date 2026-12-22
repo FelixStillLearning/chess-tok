@@ -1,17 +1,18 @@
 import math
-from typing import List, Tuple, Optional, Dict
+from typing import Any, Dict, List, Tuple
+
 import chess
+
 from app.models.evaluation import (
+    GameAccuracy,
+    GameAnalysis,
+    KeyMoment,
     MoveClassification,
     MoveEvaluation,
-    KeyMoment,
-    GameAccuracy,
     PlayerAccuracyCounts,
-    GameAnalysis,
 )
-from app.services.parser import ParsedGame, ParsedMove
-from app.services.analyzer import evaluator, centipawns_to_win_chance
-
+from app.services.analyzer import evaluator
+from app.services.parser import ParsedGame
 
 PIECE_VALUES = {
     chess.PAWN: 1,
@@ -47,8 +48,8 @@ def check_is_sacrifice(board_before: chess.Board, move: chess.Move, board_after:
 def classify_move(
     board_before: chess.Board,
     move: chess.Move,
-    eval_before: Dict,
-    eval_after: Dict,
+    eval_before: Dict[str, Any],
+    eval_after: Dict[str, Any],
     ply: int,
 ) -> Tuple[MoveClassification, bool, str]:
     """
@@ -64,10 +65,6 @@ def classify_move(
     
     # Win chance loss (positive = bad for moving player)
     win_loss = max(0.0, win_before - win_after)
-
-    # Centipawn loss
-    cp_before = eval_before["score_cp"]
-    cp_after = eval_after["score_cp"]
 
     # Detect sacrifice
     is_sac = check_is_sacrifice(board_before, move, board_after)
@@ -94,15 +91,15 @@ def classify_move(
 
     # BEST (⭐)
     if is_best_engine_move or win_loss <= 1.5:
-        return MoveClassification.BEST, is_sac, f"The best move on the board."
+        return MoveClassification.BEST, is_sac, "The best move on the board."
 
     # EXCELLENT (✓)
     if win_loss <= 4.0:
-        return MoveClassification.EXCELLENT, is_sac, f"An excellent move maintaining solid pressure."
+        return MoveClassification.EXCELLENT, is_sac, "An excellent move maintaining solid pressure."
 
     # GOOD
     if win_loss <= 8.0:
-        return MoveClassification.GOOD, is_sac, f"A good natural move."
+        return MoveClassification.GOOD, is_sac, "A good natural move."
 
     # MISS (✕) - Missed a big advantage/tactic that was available
     if win_before >= 75.0 and win_after < 60.0 and eval_before.get("best_move_san"):
@@ -144,19 +141,16 @@ def generate_viral_caption(white: str, black: str, key_moments: List[KeyMoment],
     hashtags = ["#chesstok", "#chess", "#chessgame", "#grandmaster"]
 
     if has_brilliant:
-        title = f"The INSANE Sacrifice that broke the board! 🔥"
+        title = "The INSANE Sacrifice that broke the board! 🔥"
         subtitle = f"{white} vs {black} Masterpiece"
-        caption = f"Watch how this brilliant move completely shatters the game! Stockfish didn't see it coming until it was too late! 🤯♟️"
         hashtags.extend(["#brilliant", "#queensacrifice", "#chessmaster"])
     elif has_blunder:
-        title = f"The Most Painful Chess Blunder Ever Seen 💀"
+        title = "The Most Painful Chess Blunder Ever Seen 💀"
         subtitle = f"{white} vs {black}"
-        caption = f"From completely winning to losing in one move! You won't believe what happened here... 😭"
         hashtags.extend(["#blunder", "#chesstactics", "#oops"])
     else:
         title = f"Masterclass Chess: {white} vs {black} ⚡"
         subtitle = f"Clash of Titans ({result})"
-        caption = f"Pure tactical precision! Every single move counted in this intense duel. Would you have found these moves? ♟️"
         hashtags.extend(["#chessmoves", "#tactics", "#checkmate"])
 
     return title, subtitle, hashtags

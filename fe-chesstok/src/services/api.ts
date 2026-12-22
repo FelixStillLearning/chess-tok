@@ -68,7 +68,7 @@ export async function analyzePGN(pgn: string, depth = 10, createReel = true): Pr
   return res.json();
 }
 
-export async function analyzeFEN(fen: string, depth = 12): Promise<any> {
+export async function analyzeFEN(fen: string, depth = 12): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE}/analyze/fen`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
