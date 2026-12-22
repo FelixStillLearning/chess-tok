@@ -42,7 +42,7 @@ class EngineEvaluator:
 
     @property
     def is_available(self) -> bool:
-        return self._engine is not None
+        return self._engine is not None and not self._engine.returncode.done()
 
     def start(self) -> None:
         if self._engine is not None:

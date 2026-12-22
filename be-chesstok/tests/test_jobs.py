@@ -118,3 +118,10 @@ def test_import_limits_and_orders_competing_moments(client: TestClient, monkeypa
     assert [r["key_moments"][0]["ply"] for r in reels] == [2, 1, 3]
     for reel in reels:
         assert reel["title"] == reel["key_moments"][0]["title"]
+
+
+def test_exited_engine_is_unavailable_before_next_import(client: TestClient) -> None:
+    assert evaluator._engine
+    evaluator._engine.returncode.set_result(1)
+    assert not client.get("/api/health").json()["engine_active"]
+    assert client.post("/api/import/analyze", json={"pgn": "1. e4 e5"}).status_code == 503

@@ -7,6 +7,7 @@ interface ImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onGameImported: () => void;
+  onImportFailed: () => void;
   engineActive?: boolean;
 }
 
@@ -14,6 +15,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   isOpen,
   onClose,
   onGameImported,
+  onImportFailed,
   engineActive = true,
 }) => {
   const [tab, setTab] = useState<'pgn' | 'chesscom' | 'lichess'>('pgn');
@@ -64,10 +66,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           return;
         }
         if (status.status === 'failed') {
-          setAnalyzing(false);
-          setProgress(null);
-          setError(status.error || 'Background analysis failed');
-          return;
+          throw new Error(status.error || 'Background analysis failed');
         }
         await new Promise<void>((resolve) => {
           pollRef.current = window.setTimeout(resolve, 250);
@@ -77,6 +76,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
       await poll(job.job_id);
     } catch (err: unknown) {
+      onImportFailed();
       setError(err instanceof Error ? err.message : 'Analysis failed');
       setAnalyzing(false);
       setProgress(null);

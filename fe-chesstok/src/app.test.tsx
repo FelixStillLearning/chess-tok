@@ -267,4 +267,19 @@ describe('App', () => {
     await screen.findByText(/Copy failed/);
     expect(screen.queryByText(/Link copied/)).toBeNull();
   });
+
+  it('refreshes the engine warning after an import fails', async () => {
+    vi.mocked(api.fetchFeed).mockResolvedValue([]);
+    vi.mocked(api.startBackgroundImport).mockRejectedValue(new Error('Engine disconnected'));
+    render(<App />);
+    fireEvent.click(await screen.findByText('Import Game'));
+    vi.mocked(api.fetchHealth).mockResolvedValue({
+      status: 'healthy', app: 'ChessTok API', stockfish_path: null, engine_active: false, feed_count: 0,
+    });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '1. e4' } });
+    fireEvent.click(screen.getByText('Analyze & Create Reel'));
+    await screen.findByText('Engine disconnected');
+    await screen.findByText(/Stockfish unavailable/);
+    expect(screen.getByText('Analyze & Create Reel').closest('button')?.disabled).toBe(true);
+  });
 });

@@ -35,6 +35,7 @@ export default function App() {
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [engineActive, setEngineActive] = useState(true);
+  const [healthRefresh, setHealthRefresh] = useState(0);
 
   // Auto-play timer & navigation refs
   const toastTimerRef = useRef<number | undefined>(undefined);
@@ -92,6 +93,13 @@ export default function App() {
       .catch(() => {
         if (!cancelled) setEngineActive(false);
       });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, refresh, healthRefresh]);
+
+  useEffect(() => {
+    let cancelled = false;
     fetchFeed(activeCategory)
       .then((data) => {
         if (cancelled) return;
@@ -566,6 +574,7 @@ export default function App() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         engineActive={engineActive}
+        onImportFailed={() => setHealthRefresh((n) => n + 1)}
         onGameImported={() => {
           reload();
           showToast('Game analyzed and added to feed!');
