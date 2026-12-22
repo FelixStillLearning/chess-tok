@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 
 class PGNAnalysisRequest(BaseModel):
-    pgn: str = Field(..., description="PGN string containing the game to analyze")
+    pgn: str = Field(..., max_length=100_000, description="PGN string containing the game to analyze")
     depth: Optional[int] = Field(12, ge=6, le=20, description="Stockfish search depth")
     create_reel: Optional[bool] = Field(True, description="Whether to also create a ChessTok reel from this game")
 

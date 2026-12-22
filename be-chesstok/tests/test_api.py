@@ -131,7 +131,7 @@ def test_sqlite_persistence_across_restart(tmp_path: Path, fake_engine: object) 
     db_path = tmp_path / "persist.db"
     feed_service.set_storage(ReelStorage(db_path))
 
-    with TestClient(app) as c1:
+    with TestClient(app, base_url="http://localhost") as c1:
         assert c1.post("/api/feed/reel_opera_game/like").status_code == 200
         assert c1.post("/api/feed/reel_opera_game/bookmark").status_code == 200
         assert c1.post(
@@ -145,7 +145,7 @@ def test_sqlite_persistence_across_restart(tmp_path: Path, fake_engine: object) 
 
     # Simulate fresh process restart pointing at the same SQLite file
     feed_service.set_storage(ReelStorage(db_path))
-    with TestClient(app) as c2:
+    with TestClient(app, base_url="http://localhost") as c2:
         reel = c2.get("/api/feed/reel_opera_game").json()
         assert reel["is_liked"] is True
         assert reel["likes_count"] == 1
@@ -258,3 +258,22 @@ def test_chesscom_and_lichess_import_with_mock_data(
     li_games = li_resp.json()
     assert len(li_games) == 1
     assert "DrNykterstein" in li_games[0]["white"]
+    for provider in ("chesscom", "lichess"):
+        assert client.get(f"/api/import/{provider}/missing").status_code == 404
+        assert client.get(f"/api/import/{provider}/wrong%3Fname").status_code == 422
+
+
+@pytest.mark.parametrize("path", ["/api/import/analyze", "/api/analyze/pgn"])
+def test_reject_invalid_imports(client: TestClient, path: str) -> None:
+    for pgn in ["1. e4 e5 2. Bh6 Nc6 1-0", "1. e4 --", "1. e4 e5 *\n\n1. d4 d5 *"]:
+        assert client.post(path, json={"pgn": pgn}).status_code == 400
+    assert client.post(path, json={"pgn": "x" * 100_001}).status_code == 422
+    assert len(client.get("/api/feed").json()) == 4
+
+
+def test_local_api(client: TestClient) -> None:
+    foreign = {"Origin": "http://example.invalid"}
+    assert client.get("/api/feed", headers=foreign).status_code == 403
+    assert client.post("/api/import/analyze", headers=foreign, json={"pgn": "1. e4"}).status_code == 403
+    assert client.get("/api/feed", headers={"Host": "example.invalid"}).status_code == 400
+    assert client.get("/api/feed", headers={"Origin": "http://localhost:5173"}).status_code == 200

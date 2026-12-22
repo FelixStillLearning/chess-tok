@@ -38,6 +38,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   const handleAnalyzePgn = async (pgn: string) => {
     if (!pgn.trim()) return;
+    if (pgn.trim().length > 100_000) {
+      setError('Import a single PGN of up to 100,000 characters.');
+      return;
+    }
     setError(null);
     setAnalyzing(true);
     setProgress({ pct: 0, current: 0, total: 0 });
@@ -80,7 +84,10 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   };
 
   const handleFetchUserGames = async () => {
-    if (!username.trim()) return;
+    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(username.trim())) {
+      setError('Enter a username with letters, numbers, underscores or hyphens.');
+      return;
+    }
     setError(null);
     setLoading(true);
     setImportedGames([]);

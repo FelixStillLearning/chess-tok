@@ -75,7 +75,7 @@ class EngineConfig:
 
 @dataclass
 class AppConfig:
-    host: str = os.getenv("HOST", "0.0.0.0")
+    host: str = os.getenv("HOST", "127.0.0.1")
     port: int = int(os.getenv("PORT", "8000"))
     db_path: Path = field(
         default_factory=lambda: Path(os.getenv("CHESSTOK_DB_PATH", str(BASE_DIR / "chesstok.db")))

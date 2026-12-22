@@ -2,8 +2,10 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.analyze import router as analyze_router
 from app.api.feed import router as feed_router
@@ -32,14 +34,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for frontend development
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+
+
+@app.middleware("http")
+async def local_requests(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    origin = request.headers.get("origin")
+    if origin and origin not in {str(request.base_url).rstrip("/"), "http://localhost:5173", "http://127.0.0.1:5173"}:
+        return JSONResponse({"detail": "Only local requests are allowed."}, status_code=403)
+    return await call_next(request)
+
 
 # Include routers
 app.include_router(feed_router)

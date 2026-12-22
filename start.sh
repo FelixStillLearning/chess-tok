@@ -25,7 +25,7 @@ trap cleanup SIGINT SIGTERM EXIT
 # 1. Start Backend
 echo "🚀 [1/2] Launching Backend on http://localhost:8000..."
 cd "$DIR/be-chesstok"
-PYTHONPATH=. "$VENV_PYTHON" -m uvicorn app.main:app --host 0.0.0.0 --port 8000 &
+PYTHONPATH=. "$VENV_PYTHON" -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
 BE_PID=$!
 
 # Wait for backend health
@@ -35,7 +35,7 @@ sleep 1
 echo "✨ [2/2] Launching Frontend on http://localhost:5173..."
 cd "$DIR/fe-chesstok"
 if [ -f "./node_modules/.bin/vite" ]; then
-    ./node_modules/.bin/vite --host
+    ./node_modules/.bin/vite --host 127.0.0.1
 else
-    npm run dev -- --host
+    npm run dev -- --host 127.0.0.1
 fi

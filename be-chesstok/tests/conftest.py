@@ -48,5 +48,5 @@ def fake_engine(monkeypatch: pytest.MonkeyPatch) -> FakeEngine:
 @pytest.fixture
 def client(fake_engine: FakeEngine, tmp_path: Path) -> Iterator[TestClient]:
     feed_service.set_storage(ReelStorage(tmp_path / "test.db"))
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://localhost") as c:
         yield c

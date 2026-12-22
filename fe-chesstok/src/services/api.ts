@@ -97,7 +97,7 @@ export async function analyzeFEN(fen: string, depth = 12): Promise<Record<string
 }
 
 export async function importChessCom(username: string): Promise<UserGameImport[]> {
-  const res = await fetch(`${API_BASE}/import/chesscom/${username}`);
+  const res = await fetch(`${API_BASE}/import/chesscom/${encodeURIComponent(username)}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Failed to import from Chess.com');
@@ -106,7 +106,7 @@ export async function importChessCom(username: string): Promise<UserGameImport[]
 }
 
 export async function importLichess(username: string): Promise<UserGameImport[]> {
-  const res = await fetch(`${API_BASE}/import/lichess/${username}`);
+  const res = await fetch(`${API_BASE}/import/lichess/${encodeURIComponent(username)}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Failed to import from Lichess');

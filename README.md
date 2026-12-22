@@ -40,6 +40,7 @@ ChessTok brings the addictive, immersive vertical scrolling experience of TikTok
 - Instant feedback when finding the brilliant solution.
 
 ### 📥 Game Importer
+Import one standard game at a time, up to 100,000 PGN characters and 600 plies.
 - **Paste PGN**: Analyze any PGN string and generate a new ChessTok reel immediately.
 - **Chess.com Integration**: Fetch recent archived games by username and review them.
 - **Lichess Integration**: Fetch live user games directly into ChessTok.
@@ -79,7 +80,7 @@ ChessTok brings the addictive, immersive vertical scrolling experience of TikTok
 cd be-chesstok
 # Using Linux virtualenv
 source .venv-linux/bin/activate
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 API Documentation will be available at: [http://localhost:8000/docs](http://localhost:8000/docs)
 

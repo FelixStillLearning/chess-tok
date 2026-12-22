@@ -1,12 +1,14 @@
-from typing import List
+from typing import Annotated, List
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path
 
 from app.models.reports import ImportJobResponse, PGNAnalysisRequest, UserGameImport
 from app.services.analyzer import evaluator
 from app.services.import_jobs import import_job_manager
 from app.services.parser import parse_pgn_text
+
+Username = Annotated[str, Path(pattern=r"^[a-zA-Z0-9_-]{1,50}$")]
 
 router = APIRouter(prefix="/api/import", tags=["import"])
 
@@ -57,7 +59,7 @@ def get_import_job_status(job_id: str) -> ImportJobResponse:
 
 
 @router.get("/chesscom/{username}", response_model=List[UserGameImport])
-async def import_chesscom_games(username: str) -> List[UserGameImport]:
+async def import_chesscom_games(username: Username) -> List[UserGameImport]:
     """Fetches the latest games of a Chess.com user."""
     headers = {"User-Agent": "ChessTok/1.0 (chesstok@personal.dev)"}
     async with httpx.AsyncClient(timeout=10.0, headers=headers) as client:
@@ -72,6 +74,8 @@ async def import_chesscom_games(username: str) -> List[UserGameImport]:
             archives = archives_data.get("archives", [])
             if not archives:
                 return []
+        except HTTPException:
+            raise
         except httpx.HTTPStatusError as e:
             raise HTTPException(status_code=resp.status_code, detail=f"Chess.com API error: {str(e)}") from e
         except Exception as e:
@@ -79,6 +83,8 @@ async def import_chesscom_games(username: str) -> List[UserGameImport]:
 
         # Step 2: fetch latest month archive
         latest_archive_url = archives[-1]
+        if not isinstance(latest_archive_url, str) or not latest_archive_url.startswith("https://api.chess.com/pub/player/"):
+            raise HTTPException(status_code=502, detail="Invalid Chess.com archive URL.")
         try:
             games_resp = await client.get(latest_archive_url)
             games_resp.raise_for_status()
@@ -111,7 +117,7 @@ async def import_chesscom_games(username: str) -> List[UserGameImport]:
 
 
 @router.get("/lichess/{username}", response_model=List[UserGameImport])
-async def import_lichess_games(username: str) -> List[UserGameImport]:
+async def import_lichess_games(username: Username) -> List[UserGameImport]:
     """Fetches the latest games of a Lichess user."""
     url = f"https://lichess.org/api/games/user/{username}?max=10&pgnInJson=true"
     headers = {"Accept": "application/x-ndjson", "User-Agent": "ChessTok/1.0"}
@@ -122,6 +128,8 @@ async def import_lichess_games(username: str) -> List[UserGameImport]:
                 raise HTTPException(status_code=404, detail=f"Lichess user '{username}' not found.")
             resp.raise_for_status()
             lines = resp.text.strip().split("\n")
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Failed to fetch Lichess games: {str(e)}") from e
 
