@@ -119,6 +119,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </h3>
           </div>
           <button
+            title="Close import"
             onClick={onClose}
             className="p-1 rounded-full hover:bg-white/10 text-neutral-400 hover:text-white"
           >

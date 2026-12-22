@@ -17,6 +17,8 @@ export default function App() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [activeCategory, setActiveCategory] = useState('all');
   const [loading, setLoading] = useState(true);
+  const [refresh, setRefresh] = useState(0);
+  const [feedError, setFeedError] = useState<'missing' | 'offline' | null>(null);
 
   // Reel-specific move state
   const [currentPly, setCurrentPly] = useState(0);
@@ -74,25 +76,10 @@ export default function App() {
     }
   }, []);
 
-  // Load feed from backend
-  const loadFeed = useCallback(async (cat: string) => {
+  const reload = () => {
     setLoading(true);
-    try {
-      const data = await fetchFeed(cat);
-      setFeed(data);
-      const requestedId = new URLSearchParams(window.location.search).get('reel');
-      const targetIndex = requestedId ? data.findIndex((r) => r.id === requestedId) : -1;
-      const idx = targetIndex >= 0 ? targetIndex : 0;
-      setCurrentIndex(idx);
-      applyReelDefaults(data[idx]);
-      syncReelUrl(data[idx]?.id);
-    } catch (e) {
-      console.error('Error fetching feed:', e);
-      showToast('Backend offline - Make sure ChessTok API is running.');
-    } finally {
-      setLoading(false);
-    }
-  }, [applyReelDefaults, syncReelUrl]);
+    setRefresh((n) => n + 1);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -101,30 +88,28 @@ export default function App() {
         if (!cancelled) setEngineActive(health.engine_active);
       })
       .catch(() => {
-        // Ignore health check errors when backend is unreachable; feed error handles it.
+        if (!cancelled) setEngineActive(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
     fetchFeed(activeCategory)
       .then((data) => {
         if (cancelled) return;
-        setFeed(data);
         const requestedId = new URLSearchParams(window.location.search).get('reel');
-        const targetIndex = requestedId ? data.findIndex((r) => r.id === requestedId) : -1;
-        const idx = targetIndex >= 0 ? targetIndex : 0;
+        const idx = requestedId ? data.findIndex((r) => r.id === requestedId) : 0;
+        if (idx < 0) {
+          setFeed([]);
+          setFeedError('missing');
+          return;
+        }
+        setFeedError(null);
+        setFeed(data);
         setCurrentIndex(idx);
         applyReelDefaults(data[idx]);
         syncReelUrl(data[idx]?.id);
       })
-      .catch((e) => {
+      .catch(() => {
         if (cancelled) return;
-        console.error('Error fetching feed:', e);
-        showToast('Backend offline - Make sure ChessTok API is running.');
+        setFeed([]);
+        setFeedError('offline');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -132,9 +117,9 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeCategory, applyReelDefaults, syncReelUrl]);
+  }, [activeCategory, refresh, applyReelDefaults, syncReelUrl]);
 
-  const currentReel: FeedReel | undefined = feed[currentIndex];
+  const currentReel = loading ? undefined : feed[currentIndex];
 
   // Current move object and FEN
   const moves = useMemo(() => currentReel?.moves ?? [], [currentReel]);
@@ -186,20 +171,6 @@ export default function App() {
 
   // Auto-play loop
   useEffect(() => {
-    let cancelled = false;
-    fetchHealth()
-      .then((health) => {
-        if (!cancelled) setEngineActive(health.engine_active);
-      })
-      .catch(() => {
-        // Ignore health check errors when backend is unreachable; feed error handles it.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (isPlaying) {
       const delay = Math.round(1500 / speed);
       playTimerRef.current = window.setTimeout(() => {
@@ -213,40 +184,26 @@ export default function App() {
 
   // Switch reels (Next / Prev)
   const handleNextReel = useCallback(() => {
-    if (currentIndex < feed.length - 1) {
+    if (!loading && currentIndex < feed.length - 1) {
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
       applyReelDefaults(feed[nextIdx]);
       syncReelUrl(feed[nextIdx]?.id);
       sounds.playMove();
     }
-  }, [currentIndex, feed, applyReelDefaults, syncReelUrl]);
+  }, [currentIndex, feed, loading, applyReelDefaults, syncReelUrl]);
 
   const handlePrevReel = useCallback(() => {
-    if (currentIndex > 0) {
+    if (!loading && currentIndex > 0) {
       const prevIdx = currentIndex - 1;
       setCurrentIndex(prevIdx);
       applyReelDefaults(feed[prevIdx]);
       syncReelUrl(feed[prevIdx]?.id);
       sounds.playMove();
     }
-  }, [currentIndex, feed, applyReelDefaults, syncReelUrl]);
+  }, [currentIndex, feed, loading, applyReelDefaults, syncReelUrl]);
 
   // Keyboard navigation
-  useEffect(() => {
-    let cancelled = false;
-    fetchHealth()
-      .then((health) => {
-        if (!cancelled) setEngineActive(health.engine_active);
-      })
-      .catch(() => {
-        // Ignore health check errors when backend is unreachable; feed error handles it.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isCommentsOpen || isAnalysisOpen || isImportOpen) return;
@@ -352,13 +309,17 @@ export default function App() {
   };
 
   // Share handler
-  const handleShare = () => {
+  const handleShare = async () => {
     if (!currentReel) return;
     const url = new URL(window.location.href);
     url.searchParams.set('reel', currentReel.id);
     const shareUrl = url.toString();
-    navigator.clipboard?.writeText(shareUrl);
-    showToast('Link copied to clipboard!');
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Link copied to clipboard!');
+    } catch {
+      showToast('Copy failed. Copy the link from the address bar.');
+    }
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -415,7 +376,10 @@ export default function App() {
         <HeaderTabs
           activeTab={activeCategory}
           onSelectTab={(cat) => {
+            if (cat === activeCategory) return;
+            syncReelUrl(undefined);
             setLoading(true);
+            setFeed([]);
             setActiveCategory(cat);
           }}
           onOpenImport={() => setIsImportOpen(true)}
@@ -437,10 +401,23 @@ export default function App() {
             <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
             <span className="text-xs font-semibold">Loading ChessTok Reels...</span>
           </div>
+        ) : feedError ? (
+          <div role="alert" className="flex-1 flex flex-col items-center justify-center gap-3 text-white text-sm">
+            <p>{feedError === 'missing' ? 'Reel not found.' : 'Could not load the feed. Check the backend.'}</p>
+            <button
+              className="px-4 py-2 bg-cyan-500 text-black text-xs font-bold rounded-xl"
+              onClick={() => {
+                if (feedError === 'missing') syncReelUrl(undefined);
+                reload();
+              }}
+            >
+              {feedError === 'missing' ? 'Open feed' : 'Retry'}
+            </button>
+          </div>
         ) : !currentReel ? (
           <div className="flex-1 flex flex-col items-center justify-center text-neutral-400 px-6 text-center">
             <p className="text-sm font-bold text-white mb-1">No reels in this category yet</p>
-            <p className="text-xs mb-4">Import a game to create your own reel!</p>
+            {engineActive && <p className="text-xs mb-4">Import a game to create your own reel!</p>}
             <button
               onClick={() => setIsImportOpen(true)}
               className="px-4 py-2 bg-cyan-500 text-black text-xs font-bold rounded-xl"
@@ -588,7 +565,7 @@ export default function App() {
         onClose={() => setIsImportOpen(false)}
         engineActive={engineActive}
         onGameImported={() => {
-          loadFeed(activeCategory);
+          reload();
           showToast('Game analyzed and added to feed!');
         }}
       />
