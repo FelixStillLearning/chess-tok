@@ -91,7 +91,7 @@ PRELOADED_PGNS: List[Dict[str, Any]] = [
         "id": "reel_puzzle_smothered",
         "title": "GUESS THE MOVE: Back-Rank Mate! ⚡",
         "subtitle": "Interactive Tactical Challenge",
-        "caption": "Can you spot the winning move before the timer runs out? Hint: The king is trapped on the back rank by his own pawns! Tap a piece to solve! 🧠♟️",
+        "caption": "White to move. Can you find mate in one? Hint: The king is trapped on the back rank by his own pawns! Tap a piece to solve! 🧠♟️",
         "hashtags": ["#guessthemove", "#backrankmate", "#chesstactics", "#chesstok", "#puzzle"],
         "category": "tactics",
         "sound_title": "Thinking Music - Lo-Fi Chill Beats",
@@ -101,8 +101,6 @@ PRELOADED_PGNS: List[Dict[str, Any]] = [
         "comments_count": 0,
         "bookmarks_count": 0,
         "puzzle_mode": True,
-        "puzzle_fen": "6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1",
-        "puzzle_solution_moves": ["e2e8"],
         "puzzle_hint": "Look for a direct back-rank strike!",
         "pgn": """[Event "Back-Rank Mate Demo"]
 [Site "ChessTok"]
@@ -110,8 +108,10 @@ PRELOADED_PGNS: List[Dict[str, Any]] = [
 [White "Tactics Master"]
 [Black "Opponent"]
 [Result "1-0"]
+[SetUp "1"]
+[FEN "6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1"]
 
-1. e4 c5 2. Nf3 Nc6 3. d4 cxd4 4. Nxd4 e5 5. Nb5 d6 6. N1c3 a6 7. Na3 b5 8. Nd5 Nge7 9. c4 Nxd5 10. cxd5 Nd4 11. Be3 Qa5+ 12. Bd2 Qb6 13. Bd3 Be7 14. O-O O-O 15. Nc2 f5 16. Nxd4 Qxd4 17. Bc3 Qb6 18. exf5 Bxf5 19. Bxf5 Rxf5 20. Qg4 Raf8 21. Rae1 Rxf2 22. Qe6+ Kh8 23. Rxf2 Qxf2+ 24. Kh1 Qf1+ 25. Rxf1 Rxf1# 0-1""",
+1. Qe8# 1-0""",
         "comments": []
     }
 ]
@@ -129,8 +129,11 @@ class FeedService:
         total = len(PRELOADED_PGNS)
         for idx, item in enumerate(PRELOADED_PGNS):
             saved = self.storage.get_reel(item["id"])
-            if saved and (saved.analysis_source == "stockfish" or
-                          (saved.analysis_source == "material" and not evaluator.is_available)):
+            puzzle = item.get("puzzle_mode", False)
+            if saved and not puzzle and (
+                saved.analysis_source == "stockfish" or
+                (saved.analysis_source == "material" and not evaluator.is_available)
+            ):
                 continue
             try:
                 parsed = parse_pgn_text(item["pgn"])
@@ -158,10 +161,10 @@ class FeedService:
                     bookmarks_count=item.get("bookmarks_count", 0),
                     moves=analysis.moves,
                     key_moments=analysis.key_moments,
-                    accuracy=analysis.accuracy,
-                    puzzle_mode=item.get("puzzle_mode", False),
-                    puzzle_fen=item.get("puzzle_fen"),
-                    puzzle_solution_moves=item.get("puzzle_solution_moves"),
+                    accuracy=None if material_only else analysis.accuracy,
+                    puzzle_mode=puzzle,
+                    puzzle_fen=parsed.starting_fen if puzzle else None,
+                    puzzle_solution_moves=[m.uci for m in parsed.moves] if puzzle else None,
                     puzzle_hint=item.get("puzzle_hint"),
                     comments=item.get("comments", []),
                 )
@@ -198,12 +201,16 @@ class FeedService:
             analysis.white, analysis.black, analysis.key_moments, analysis.result
         )
 
+        caption = f"Game review between {analysis.white} and {analysis.black}."
+        if analysis.accuracy.white is not None and analysis.accuracy.black is not None:
+            caption += f" Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%."
+
         new_reel = FeedReel(
             id=f"user_{analysis.id}",
             analysis_source="stockfish",
             title=title,
             subtitle=subtitle,
-            caption=f"Game review between {analysis.white} and {analysis.black}! Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%. #chesstok #analysis",
+            caption=caption,
             hashtags=hashtags,
             category="community",
             sound_title="ChessTok Community Review - Trending Audio",
@@ -243,12 +250,11 @@ class FeedService:
 
         created: List[FeedReel] = []
         for km in sorted_moments:
+            title = km.title
             if km.classification == MoveClassification.BLUNDER:
                 category = "blunders"
-                title = f"BLUNDER: {km.title}"
             elif km.classification == MoveClassification.BRILLIANT:
                 category = "tactics"
-                title = f"BRILLIANT: {km.title}"
             else:
                 category = "community"
                 title = f"TURNING POINT: {km.title}"
@@ -258,7 +264,7 @@ class FeedService:
                 analysis_source="stockfish",
                 title=title,
                 subtitle=f"{analysis.white} vs {analysis.black} ({analysis.result})",
-                caption=f"{km.description} | Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%. #chesstok #analysis",
+                caption=km.description,
                 hashtags=["#chesstok", "#analysis", f"#{km.classification.value}"],
                 category=category,
                 sound_title="ChessTok Community Review - Trending Audio",

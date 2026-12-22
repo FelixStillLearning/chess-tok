@@ -5,6 +5,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from app.models.evaluation import MoveClassification
 from app.models.reports import ImportJobResponse
 from app.services.analyzer import evaluator
 from app.services.feed_service import feed_service
@@ -101,3 +102,19 @@ def test_refresh_material_reels_preserves_interactions(client: TestClient, monke
     refreshed = service.get_reel(reel.id)
     assert refreshed and refreshed.analysis_source == "stockfish" and refreshed.is_liked
     assert refreshed.moves[0].best_move_uci
+
+
+def test_import_limits_and_orders_competing_moments(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    labels = iter([MoveClassification.GREAT, MoveClassification.BLUNDER,
+                   MoveClassification.BRILLIANT, MoveClassification.BLUNDER])
+
+    def classify(**kwargs: Any) -> tuple[MoveClassification, bool, str]:
+        return next(labels), False, "Test moment"
+
+    monkeypatch.setattr("app.services.classifier.classify_move", classify)
+    job_id = client.post("/api/import/analyze", json={"pgn": "1. e4 e5 2. Nf3 Nc6 *"}).json()["job_id"]
+    job = wait_for_job(client, job_id)
+    reels = [client.get("/api/feed/" + rid).json() for rid in job["reel_ids"]]
+    assert [r["key_moments"][0]["ply"] for r in reels] == [2, 1, 3]
+    for reel in reels:
+        assert reel["title"] == reel["key_moments"][0]["title"]

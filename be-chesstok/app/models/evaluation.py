@@ -60,8 +60,8 @@ class PlayerAccuracyCounts(BaseModel):
 
 
 class GameAccuracy(BaseModel):
-    white: float = 85.0
-    black: float = 85.0
+    white: float | None = None
+    black: float | None = None
     white_counts: PlayerAccuracyCounts = Field(default_factory=PlayerAccuracyCounts)
     black_counts: PlayerAccuracyCounts = Field(default_factory=PlayerAccuracyCounts)
 
@@ -91,9 +91,9 @@ class FeedReel(BaseModel):
     result: str = "*"
     category: str = "viral"     # "viral", "tactics", "immortal", "blunders", "community"
     sound_title: str = "Original Audio - ChessTok Viral Beats"
-    likes_count: int = 1240
-    comments_count: int = 48
-    bookmarks_count: int = 312
+    likes_count: int = 0
+    comments_count: int = 0
+    bookmarks_count: int = 0
     is_liked: bool = False
     is_bookmarked: bool = False
     moves: List[MoveEvaluation] = Field(default_factory=list)

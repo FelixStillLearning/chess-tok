@@ -41,6 +41,7 @@ class FakeEngine:
 @pytest.fixture
 def fake_engine(monkeypatch: pytest.MonkeyPatch) -> FakeEngine:
     engine = FakeEngine()
+    monkeypatch.setattr(evaluator, "engine_path", None)
     monkeypatch.setattr(evaluator, "_engine", engine)
     return engine
 

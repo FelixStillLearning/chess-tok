@@ -137,7 +137,11 @@ class EngineEvaluator:
                         "best_move": move.uci() if move else None,
                     })
 
-                win_chance = centipawns_to_win_chance(score_cp, mate_in)
+                # Both sides report mate 0 after checkmate. The side to move has lost.
+                if board.is_checkmate():
+                    win_chance = 0.0 if board.turn == chess.WHITE else 100.0
+                else:
+                    win_chance = centipawns_to_win_chance(score_cp, mate_in)
 
                 return {
                     "score_cp": score_cp,
@@ -155,11 +159,10 @@ class EngineEvaluator:
     def material_evaluation(self, board: chess.Board) -> Dict[str, Any]:
         """Used only for built-in games when Stockfish is unavailable at startup."""
         if board.is_checkmate():
-            mate_in = -1 if board.turn == chess.WHITE else 1
             return {
                 "score_cp": None,
-                "mate_in": mate_in,
-                "win_chance_white": 0.0 if mate_in < 0 else 100.0,
+                "mate_in": 0,
+                "win_chance_white": 0.0 if board.turn == chess.WHITE else 100.0,
                 "best_move_uci": None,
                 "best_move_san": None,
                 "top_lines": [],

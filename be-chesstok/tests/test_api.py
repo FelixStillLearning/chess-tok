@@ -2,6 +2,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import chess
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -105,14 +106,36 @@ def test_puzzle_is_back_rank_mate_and_counters_start_at_zero(client: TestClient)
     assert resp.status_code == 200
     reels = resp.json()
     for reel in reels:
-        assert reel["likes_count"] >= 0
-        assert reel["bookmarks_count"] >= 0
-        if reel["id"] == "reel_puzzle_smothered":
-            assert "Back-Rank Mate" in reel["title"]
-            assert reel["puzzle_mode"] is True
-            assert reel["puzzle_fen"] == "6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1"
-            assert reel["puzzle_solution_moves"] == ["e2e8"]
-            assert reel["comments"] == []
+        assert reel["likes_count"] == reel["comments_count"] == reel["bookmarks_count"] == 0
+        assert reel["comments"] == []
+    puzzle, = [r for r in reels if r["puzzle_mode"]]
+    assert "Back-Rank Mate" in puzzle["title"]
+    assert puzzle["puzzle_fen"] == "6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1"
+    assert puzzle["puzzle_solution_moves"] == ["e2e8"]
+    move, = puzzle["moves"]
+    board = chess.Board(puzzle["puzzle_fen"])
+    assert move["fen_before"] == board.fen()
+    assert move["uci"] == puzzle["puzzle_solution_moves"][0]
+    board.push_uci(move["uci"])
+    assert board.is_checkmate() and move["fen_after"] == board.fen()
+    assert move["san"] == "Qe8#" and move["classification"] == "best"
+    assert puzzle["key_moments"][0]["san"] == "Qe8#"
+
+
+@pytest.mark.parametrize(("pgn", "chance"), [
+    ("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", 100),
+    ("1. f3 e5 2. g4 Qh4# 0-1", 0),
+])
+def test_checkmate_is_decisive(client: TestClient, pgn: str, chance: int) -> None:
+    data = client.post("/api/analyze/pgn", json={"pgn": pgn}).json()
+    assert data["moves"][-1]["win_chance_white"] == chance
+
+
+def test_no_accuracy_for_a_player_without_moves(client: TestClient) -> None:
+    data = client.post("/api/analyze/pgn", json={"pgn": "1. e4 *"}).json()
+    assert data["accuracy"]["black"] is None
+    reel = client.get("/api/feed/user_" + data["id"]).json()
+    assert "85.0%" not in reel["caption"] and "None" not in reel["caption"]
 
 
 def test_analyze_pgn_rejected_when_stockfish_unavailable(

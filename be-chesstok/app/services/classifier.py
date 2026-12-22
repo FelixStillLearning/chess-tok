@@ -73,6 +73,9 @@ def classify_move(
     san = board_before.san(move)
     is_best_engine_move = eval_before["best_move_uci"] == move.uci()
 
+    if board_after.is_checkmate():
+        return MoveClassification.BEST, is_sac, f"Checkmate! A decisive finish with {san}."
+
     # Opening book moves (first 3-4 full moves if reasonable eval)
     if ply < 6 and win_loss < 4.0:
         return MoveClassification.BOOK, False, f"Standard theoretical opening move ({san})."
@@ -82,10 +85,6 @@ def classify_move(
     if is_sac and is_best_engine_move and win_after >= 55.0 and win_loss <= 2.0:
         commentary = f"BRILLIANT sacrifice! {san} blows open the defenses with lethal precision."
         return MoveClassification.BRILLIANT, True, commentary
-
-    # Check for checkmate deliver
-    if board_after.is_checkmate():
-        return MoveClassification.BEST, is_sac, f"Checkmate! A decisive finish with {san}."
 
     # GREAT (!)
     if is_best_engine_move and win_loss <= 1.0 and win_before < 60.0 and win_after > 70.0:
@@ -122,10 +121,10 @@ def classify_move(
     return MoveClassification.BLUNDER, False, f"BLUNDER! {san} dramatically swings the evaluation.{best_hint}"
 
 
-def calculate_accuracy(win_losses: List[float]) -> float:
+def calculate_accuracy(win_losses: List[float]) -> float | None:
     """Calculates Chess.com-style accuracy percentage based on win chance losses."""
     if not win_losses:
-        return 85.0
+        return None
     scores = []
     for loss in win_losses:
         # Smooth exponential drop: 0 loss = 100%, 5% loss = ~90%, 20% loss = ~50%
@@ -140,7 +139,7 @@ def generate_viral_caption(white: str, black: str, key_moments: List[KeyMoment],
     has_brilliant = any(km.classification == MoveClassification.BRILLIANT for km in key_moments)
     has_blunder = any(km.classification == MoveClassification.BLUNDER for km in key_moments)
 
-    hashtags = ["#chesstok", "#chess", "#chessgame", "#grandmaster"]
+    hashtags = ["#chesstok", "#chess", "#chessgame"]
 
     if has_brilliant:
         title = "The INSANE Sacrifice that broke the board! 🔥"
@@ -151,9 +150,9 @@ def generate_viral_caption(white: str, black: str, key_moments: List[KeyMoment],
         subtitle = f"{white} vs {black}"
         hashtags.extend(["#blunder", "#chesstactics", "#oops"])
     else:
-        title = f"Masterclass Chess: {white} vs {black} ⚡"
-        subtitle = f"Clash of Titans ({result})"
-        hashtags.extend(["#chessmoves", "#tactics", "#checkmate"])
+        title = f"{white} vs {black} · Game review"
+        subtitle = f"Result: {result}"
+        hashtags.append("#chessmoves")
 
     return title, subtitle, hashtags
 
