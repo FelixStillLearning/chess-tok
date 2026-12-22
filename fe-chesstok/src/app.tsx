@@ -34,8 +34,20 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [engineActive, setEngineActive] = useState(true);
 
-  // Auto-play timer ref
+  // Auto-play timer & navigation refs
   const playTimerRef = useRef<number | null>(null);
+  const touchStartYRef = useRef<number | null>(null);
+  const lastWheelNavRef = useRef<number>(0);
+
+  const syncReelUrl = useCallback((reelId: string | undefined) => {
+    const url = new URL(window.location.href);
+    if (reelId) {
+      url.searchParams.set('reel', reelId);
+    } else {
+      url.searchParams.delete('reel');
+    }
+    window.history.replaceState(null, '', url.toString());
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -68,15 +80,19 @@ export default function App() {
     try {
       const data = await fetchFeed(cat);
       setFeed(data);
-      setCurrentIndex(0);
-      applyReelDefaults(data[0]);
+      const requestedId = new URLSearchParams(window.location.search).get('reel');
+      const targetIndex = requestedId ? data.findIndex((r) => r.id === requestedId) : -1;
+      const idx = targetIndex >= 0 ? targetIndex : 0;
+      setCurrentIndex(idx);
+      applyReelDefaults(data[idx]);
+      syncReelUrl(data[idx]?.id);
     } catch (e) {
       console.error('Error fetching feed:', e);
       showToast('Backend offline - Make sure ChessTok API is running.');
     } finally {
       setLoading(false);
     }
-  }, [applyReelDefaults]);
+  }, [applyReelDefaults, syncReelUrl]);
 
   useEffect(() => {
     let cancelled = false;
@@ -98,8 +114,12 @@ export default function App() {
       .then((data) => {
         if (cancelled) return;
         setFeed(data);
-        setCurrentIndex(0);
-        applyReelDefaults(data[0]);
+        const requestedId = new URLSearchParams(window.location.search).get('reel');
+        const targetIndex = requestedId ? data.findIndex((r) => r.id === requestedId) : -1;
+        const idx = targetIndex >= 0 ? targetIndex : 0;
+        setCurrentIndex(idx);
+        applyReelDefaults(data[idx]);
+        syncReelUrl(data[idx]?.id);
       })
       .catch((e) => {
         if (cancelled) return;
@@ -112,7 +132,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [activeCategory, applyReelDefaults]);
+  }, [activeCategory, applyReelDefaults, syncReelUrl]);
 
   const currentReel: FeedReel | undefined = feed[currentIndex];
 
@@ -197,18 +217,20 @@ export default function App() {
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
       applyReelDefaults(feed[nextIdx]);
+      syncReelUrl(feed[nextIdx]?.id);
       sounds.playMove();
     }
-  }, [currentIndex, feed, applyReelDefaults]);
+  }, [currentIndex, feed, applyReelDefaults, syncReelUrl]);
 
   const handlePrevReel = useCallback(() => {
     if (currentIndex > 0) {
       const prevIdx = currentIndex - 1;
       setCurrentIndex(prevIdx);
       applyReelDefaults(feed[prevIdx]);
+      syncReelUrl(feed[prevIdx]?.id);
       sounds.playMove();
     }
-  }, [currentIndex, feed, applyReelDefaults]);
+  }, [currentIndex, feed, applyReelDefaults, syncReelUrl]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -332,9 +354,43 @@ export default function App() {
   // Share handler
   const handleShare = () => {
     if (!currentReel) return;
-    const shareUrl = window.location.href;
-    navigator.clipboard.writeText(shareUrl);
+    const url = new URL(window.location.href);
+    url.searchParams.set('reel', currentReel.id);
+    const shareUrl = url.toString();
+    navigator.clipboard?.writeText(shareUrl);
     showToast('Link copied to clipboard!');
+  };
+
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isCommentsOpen || isAnalysisOpen || isImportOpen) return;
+    touchStartYRef.current = e.touches[0]?.clientY ?? null;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (isCommentsOpen || isAnalysisOpen || isImportOpen) return;
+    const startY = touchStartYRef.current;
+    touchStartYRef.current = null;
+    const endY = e.changedTouches[0]?.clientY;
+    if (startY === null || endY === undefined) return;
+    const deltaY = startY - endY;
+    if (deltaY > 50) {
+      handleNextReel();
+    } else if (deltaY < -50) {
+      handlePrevReel();
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (isCommentsOpen || isAnalysisOpen || isImportOpen) return;
+    const now = Date.now();
+    if (now - lastWheelNavRef.current < 400) return;
+    if (e.deltaY > 30) {
+      lastWheelNavRef.current = now;
+      handleNextReel();
+    } else if (e.deltaY < -30) {
+      lastWheelNavRef.current = now;
+      handlePrevReel();
+    }
   };
 
   return (
@@ -348,7 +404,13 @@ export default function App() {
       )}
 
       {/* Main Container: TikTok phone viewport aspect ratio */}
-      <div className="relative w-full max-w-[480px] h-full sm:h-[95vh] sm:rounded-3xl sm:border-4 sm:border-neutral-800 bg-[#0d0d11] overflow-hidden flex flex-col justify-between shadow-2xl">
+      <div
+        data-testid="feed-viewport"
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
+        onWheel={handleWheel}
+        className="relative w-full max-w-[480px] h-full sm:h-[95vh] sm:rounded-3xl sm:border-4 sm:border-neutral-800 bg-[#0d0d11] overflow-hidden flex flex-col justify-between shadow-2xl"
+      >
         {/* Top Header Tabs */}
         <HeaderTabs
           activeTab={activeCategory}

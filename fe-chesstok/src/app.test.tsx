@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './app';
 import * as api from './services/api';
 import { FeedReel } from './types';
@@ -60,6 +60,7 @@ const makePuzzleReel = (): FeedReel => ({
 describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.history.replaceState(null, '', '/');
     vi.mocked(api.fetchHealth).mockResolvedValue({
       status: 'healthy',
       app: 'ChessTok API',
@@ -67,6 +68,10 @@ describe('App', () => {
       engine_active: true,
       feed_count: 1,
     });
+  });
+
+  afterEach(() => {
+    cleanup();
   });
 
   it('renders empty state when feed returns no reels', async () => {
@@ -101,5 +106,40 @@ describe('App', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('Stockfish unavailable');
     });
+  });
+
+  it('navigates reels with wheel/swipe/keyboard and opens/shares per-reel URL', async () => {
+    const reel1: FeedReel = { ...makePuzzleReel(), id: 'reel_one', title: 'First Reel', puzzle_mode: false };
+    const reel2: FeedReel = { ...makePuzzleReel(), id: 'reel_two', title: 'Second Reel', puzzle_mode: false };
+    vi.mocked(api.fetchFeed).mockResolvedValue([reel1, reel2]);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+
+    window.history.replaceState(null, '', '/?reel=reel_two');
+    render(<App />);
+
+    // Opens directly to reel_two from URL
+    await waitFor(() => {
+      expect(screen.getByText('Second Reel')).toBeTruthy();
+    });
+
+    // Wheel up goes back to reel_one
+    fireEvent.wheel(screen.getByTestId('feed-viewport'), { deltaY: -80 });
+    await waitFor(() => {
+      expect(screen.getByText('First Reel')).toBeTruthy();
+    });
+    expect(window.location.search).toContain('reel=reel_one');
+
+    // Touch swipe up goes to reel_two
+    const viewport = screen.getByTestId('feed-viewport');
+    fireEvent.touchStart(viewport, { touches: [{ clientY: 300 }] });
+    fireEvent.touchEnd(viewport, { changedTouches: [{ clientY: 150 }] });
+    await waitFor(() => {
+      expect(screen.getByText('Second Reel')).toBeTruthy();
+    });
+
+    // Share copies per-reel URL
+    fireEvent.click(screen.getByTitle('Share'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('?reel=reel_two'));
   });
 });

@@ -139,6 +139,7 @@ export const TikTokSidebar: React.FC<TikTokSidebarProps> = ({
       <div className="flex flex-col items-center">
         <button
           onClick={onShare}
+          title="Share"
           className="p-2.5 rounded-full bg-black/40 backdrop-blur-md hover:bg-black/60 active:scale-75 transition-all"
         >
           <Share2 className="w-7 h-7 text-white" />
