@@ -1,17 +1,20 @@
+import hashlib
+import json
 import math
-from typing import List, Tuple, Optional, Dict
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
 import chess
+
 from app.models.evaluation import (
+    GameAccuracy,
+    GameAnalysis,
+    KeyMoment,
     MoveClassification,
     MoveEvaluation,
-    KeyMoment,
-    GameAccuracy,
     PlayerAccuracyCounts,
-    GameAnalysis,
 )
-from app.services.parser import ParsedGame, ParsedMove
-from app.services.analyzer import evaluator, centipawns_to_win_chance
-
+from app.services.analyzer import evaluator
+from app.services.parser import ParsedGame
 
 PIECE_VALUES = {
     chess.PAWN: 1,
@@ -47,8 +50,8 @@ def check_is_sacrifice(board_before: chess.Board, move: chess.Move, board_after:
 def classify_move(
     board_before: chess.Board,
     move: chess.Move,
-    eval_before: Dict,
-    eval_after: Dict,
+    eval_before: Dict[str, Any],
+    eval_after: Dict[str, Any],
     ply: int,
 ) -> Tuple[MoveClassification, bool, str]:
     """
@@ -65,14 +68,13 @@ def classify_move(
     # Win chance loss (positive = bad for moving player)
     win_loss = max(0.0, win_before - win_after)
 
-    # Centipawn loss
-    cp_before = eval_before["score_cp"]
-    cp_after = eval_after["score_cp"]
-
     # Detect sacrifice
     is_sac = check_is_sacrifice(board_before, move, board_after)
     san = board_before.san(move)
     is_best_engine_move = eval_before["best_move_uci"] == move.uci()
+
+    if board_after.is_checkmate():
+        return MoveClassification.BEST, is_sac, f"Checkmate! A decisive finish with {san}."
 
     # Opening book moves (first 3-4 full moves if reasonable eval)
     if ply < 6 and win_loss < 4.0:
@@ -84,25 +86,21 @@ def classify_move(
         commentary = f"BRILLIANT sacrifice! {san} blows open the defenses with lethal precision."
         return MoveClassification.BRILLIANT, True, commentary
 
-    # Check for checkmate deliver
-    if board_after.is_checkmate():
-        return MoveClassification.BEST, is_sac, f"Checkmate! A decisive finish with {san}."
-
     # GREAT (!)
     if is_best_engine_move and win_loss <= 1.0 and win_before < 60.0 and win_after > 70.0:
         return MoveClassification.GREAT, is_sac, f"A great find! {san} critically shifts the advantage."
 
     # BEST (⭐)
     if is_best_engine_move or win_loss <= 1.5:
-        return MoveClassification.BEST, is_sac, f"The best move on the board."
+        return MoveClassification.BEST, is_sac, "The best move on the board."
 
     # EXCELLENT (✓)
     if win_loss <= 4.0:
-        return MoveClassification.EXCELLENT, is_sac, f"An excellent move maintaining solid pressure."
+        return MoveClassification.EXCELLENT, is_sac, "An excellent move maintaining solid pressure."
 
     # GOOD
     if win_loss <= 8.0:
-        return MoveClassification.GOOD, is_sac, f"A good natural move."
+        return MoveClassification.GOOD, is_sac, "A good natural move."
 
     # MISS (✕) - Missed a big advantage/tactic that was available
     if win_before >= 75.0 and win_after < 60.0 and eval_before.get("best_move_san"):
@@ -123,10 +121,10 @@ def classify_move(
     return MoveClassification.BLUNDER, False, f"BLUNDER! {san} dramatically swings the evaluation.{best_hint}"
 
 
-def calculate_accuracy(win_losses: List[float]) -> float:
+def calculate_accuracy(win_losses: List[float]) -> float | None:
     """Calculates Chess.com-style accuracy percentage based on win chance losses."""
     if not win_losses:
-        return 85.0
+        return None
     scores = []
     for loss in win_losses:
         # Smooth exponential drop: 0 loss = 100%, 5% loss = ~90%, 20% loss = ~50%
@@ -141,28 +139,30 @@ def generate_viral_caption(white: str, black: str, key_moments: List[KeyMoment],
     has_brilliant = any(km.classification == MoveClassification.BRILLIANT for km in key_moments)
     has_blunder = any(km.classification == MoveClassification.BLUNDER for km in key_moments)
 
-    hashtags = ["#chesstok", "#chess", "#chessgame", "#grandmaster"]
+    hashtags = ["#chesstok", "#chess", "#chessgame"]
 
     if has_brilliant:
-        title = f"The INSANE Sacrifice that broke the board! 🔥"
+        title = "The INSANE Sacrifice that broke the board! 🔥"
         subtitle = f"{white} vs {black} Masterpiece"
-        caption = f"Watch how this brilliant move completely shatters the game! Stockfish didn't see it coming until it was too late! 🤯♟️"
         hashtags.extend(["#brilliant", "#queensacrifice", "#chessmaster"])
     elif has_blunder:
-        title = f"The Most Painful Chess Blunder Ever Seen 💀"
+        title = "The Most Painful Chess Blunder Ever Seen 💀"
         subtitle = f"{white} vs {black}"
-        caption = f"From completely winning to losing in one move! You won't believe what happened here... 😭"
         hashtags.extend(["#blunder", "#chesstactics", "#oops"])
     else:
-        title = f"Masterclass Chess: {white} vs {black} ⚡"
-        subtitle = f"Clash of Titans ({result})"
-        caption = f"Pure tactical precision! Every single move counted in this intense duel. Would you have found these moves? ♟️"
-        hashtags.extend(["#chessmoves", "#tactics", "#checkmate"])
+        title = f"{white} vs {black} · Game review"
+        subtitle = f"Result: {result}"
+        hashtags.append("#chessmoves")
 
     return title, subtitle, hashtags
 
 
-def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
+def analyze_game(
+    parsed_game: ParsedGame,
+    depth: int = 12,
+    on_progress: Optional[Callable[[int, int], None]] = None,
+    material_only: bool = False,
+) -> GameAnalysis:
     """
     Performs full move-by-move engine evaluation and classification for a game.
     """
@@ -175,10 +175,15 @@ def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
     white_losses: List[float] = []
     black_losses: List[float] = []
 
-    # Initial evaluation
-    current_eval = evaluator.evaluate_position(board, depth=depth)
+    def evaluate() -> Dict[str, Any]:
+        if material_only:
+            return evaluator.material_evaluation(board)
+        return evaluator.evaluate_position(board, depth=depth)
 
-    for parsed_move in parsed_game.moves:
+    current_eval = evaluate()
+    total_moves = len(parsed_game.moves)
+
+    for idx, parsed_move in enumerate(parsed_game.moves):
         move = chess.Move.from_uci(parsed_move.uci)
         is_white = board.turn == chess.WHITE
         color_str = "white" if is_white else "black"
@@ -188,7 +193,7 @@ def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
         fen_after = board.fen()
 
         # Evaluate after move
-        next_eval = evaluator.evaluate_position(board, depth=depth)
+        next_eval = evaluate()
 
         # Classify
         classification, is_sac, commentary = classify_move(
@@ -266,11 +271,16 @@ def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
             )
 
         current_eval = next_eval
+        if on_progress is not None:
+            on_progress(idx + 1, total_moves)
 
     white_acc = calculate_accuracy(white_losses)
     black_acc = calculate_accuracy(black_losses)
 
-    game_id = f"game_{abs(hash(parsed_game.white + parsed_game.black + str(len(parsed_game.moves))))}"
+    identity = json.dumps(
+        [parsed_game.headers, parsed_game.starting_fen, [m.uci for m in parsed_game.moves]], sort_keys=True
+    )
+    game_id = "game_" + hashlib.sha256(identity.encode()).hexdigest()
 
     return GameAnalysis(
         id=game_id,

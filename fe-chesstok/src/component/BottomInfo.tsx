@@ -42,7 +42,6 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
   blackElo,
   result,
   title,
-  subtitle,
   caption,
   hashtags,
   soundTitle,
@@ -69,7 +68,10 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
   };
 
   return (
-    <div className="w-full text-white z-20 select-none pb-2 pt-1 px-4">
+    <div
+      onWheel={(e) => { if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) e.stopPropagation(); }}
+      onTouchStart={(e) => { if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight) e.stopPropagation(); }}
+      className="w-full shrink-0 max-h-[33dvh] overflow-y-auto text-white z-20 select-none pb-2 pt-1 px-3">
       {/* Move Playback & Scrubbing Controller */}
       <div className="bg-black/60 backdrop-blur-md rounded-2xl p-2.5 mb-2.5 border border-white/10 shadow-lg">
         {/* Scrubber slider */}
@@ -80,7 +82,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
           <input
             type="range"
             min={0}
-            max={Math.max(0, totalPlies - 1)}
+            max={totalPlies}
             value={currentPly}
             onChange={(e) => onScrubPly(parseInt(e.target.value, 10))}
             className="w-full h-1.5 bg-neutral-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
@@ -93,19 +95,19 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
         {/* Buttons toolbar */}
         <div className="flex items-center justify-between">
           {/* Current Move Pill */}
-          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white/10 rounded-full">
+          <div className="flex min-w-0 items-center gap-1.5 px-2 py-1 bg-white/10 rounded-full">
             <span className="text-xs font-bold text-cyan-300 font-mono">
               {currentMove ? `${currentMove.move_number}.${currentMove.color === 'white' ? '' : '..'}${currentMove.san}` : 'Start'}
             </span>
             {currentMove?.classification && (
-              <span className="text-[10px] font-black uppercase text-amber-300">
+              <span className="truncate text-[10px] font-black uppercase text-amber-300">
                 {currentMove.classification}
               </span>
             )}
           </div>
 
           {/* Transport Controls */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               onClick={onReset}
               className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-all text-neutral-300"
@@ -130,7 +132,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
             </button>
             <button
               onClick={onStepNext}
-              disabled={currentPly >= totalPlies - 1}
+              disabled={currentPly >= totalPlies}
               className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-all text-neutral-200 disabled:opacity-30"
               title="Next Move"
             >
@@ -150,7 +152,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
 
       {/* Players Header */}
       <div className="flex items-center gap-2 mb-1">
-        <div className="flex items-center gap-1.5 bg-white/10 backdrop-blur-sm px-2.5 py-1 rounded-full border border-white/10">
+        <div className="flex max-w-full items-center gap-1.5 bg-white/10 backdrop-blur-sm px-2.5 py-1 rounded-full border border-white/10">
           <span className="w-2.5 h-2.5 rounded-full bg-white shadow-sm inline-block" />
           <span className="text-xs font-bold text-white tracking-tight truncate max-w-[120px]">
             {whitePlayer} {whiteElo ? `(${whiteElo})` : ''}
@@ -167,7 +169,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
       </div>
 
       {/* Reel Title */}
-      <h2 className="text-sm font-extrabold tracking-tight text-white drop-shadow mb-0.5">
+      <h2 className="text-sm break-words font-extrabold tracking-tight text-white drop-shadow mb-0.5">
         {title}
       </h2>
 

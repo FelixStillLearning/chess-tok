@@ -25,6 +25,10 @@ wheels/
 .installed.cfg
 *.egg
 .pytest_cache/
+*.db
+*.db-wal
+*.db-shm
+*.tsbuildinfo
 
 # Node
 node_modules/

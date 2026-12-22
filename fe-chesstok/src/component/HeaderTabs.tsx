@@ -20,16 +20,16 @@ export const HeaderTabs: React.FC<HeaderTabsProps> = ({
   ];
 
   return (
-    <header className="absolute top-0 inset-x-0 z-30 flex items-center justify-between px-4 py-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent pointer-events-auto">
+    <header className="shrink-0 z-30 flex items-center justify-between px-2 py-2 min-[440px]:px-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent pointer-events-auto">
       {/* Brand logo */}
-      <div className="flex items-center gap-1.5 cursor-pointer">
-        <span className="text-sm font-black tracking-tight text-white flex items-center gap-1">
+      <div className="hidden min-[350px]:flex items-center">
+        <span className="text-sm font-black tracking-tight text-white">
           Chess<span className="text-cyan-400">Tok</span>
         </span>
       </div>
 
       {/* Tabs */}
-      <div className="flex items-center gap-4 text-xs font-bold">
+      <div className="flex items-center gap-2 text-[11px] whitespace-nowrap min-[440px]:text-xs font-bold">
         {tabs.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -42,7 +42,7 @@ export const HeaderTabs: React.FC<HeaderTabsProps> = ({
                   : 'text-neutral-400 hover:text-neutral-200'
               }`}
             >
-              {tab.icon}
+              <span className="hidden min-[440px]:block">{tab.icon}</span>
               <span>{tab.label}</span>
             </button>
           );
@@ -52,11 +52,11 @@ export const HeaderTabs: React.FC<HeaderTabsProps> = ({
       {/* Import Button */}
       <button
         onClick={onOpenImport}
-        className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-black font-extrabold text-[11px] border border-cyan-400/30 transition-all shadow-sm"
+        className="flex items-center gap-1 p-2 rounded-full bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-black font-extrabold text-[11px] border border-cyan-400/30 transition-all shadow-sm"
         title="Import Game / PGN"
       >
         <Plus className="w-3.5 h-3.5" />
-        <span>Import</span>
+        <span className="sr-only min-[440px]:not-sr-only">Import</span>
       </button>
     </header>
   );

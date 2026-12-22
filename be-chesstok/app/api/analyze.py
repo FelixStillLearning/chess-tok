@@ -1,21 +1,28 @@
 import chess
 from fastapi import APIRouter, HTTPException
-from app.models.reports import PGNAnalysisRequest, FENAnalysisRequest, FENAnalysisResponse
-from app.models.evaluation import GameAnalysis, FeedReel
-from app.services.parser import parse_pgn_text
+
+from app.models.evaluation import GameAnalysis
+from app.models.reports import FENAnalysisRequest, FENAnalysisResponse, PGNAnalysisRequest
 from app.services.analyzer import evaluator
 from app.services.classifier import analyze_game
 from app.services.feed_service import feed_service
+from app.services.parser import parse_pgn_text
 
 router = APIRouter(prefix="/api/analyze", tags=["analyze"])
 
 
 @router.post("/pgn", response_model=GameAnalysis)
-def analyze_pgn_endpoint(payload: PGNAnalysisRequest):
+def analyze_pgn_endpoint(payload: PGNAnalysisRequest) -> GameAnalysis:
+    if not evaluator.is_available:
+        raise HTTPException(
+            status_code=503,
+            detail="Stockfish engine is not available. Import and analysis require Stockfish.",
+        )
+
     try:
         parsed = parse_pgn_text(payload.pgn)
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Failed to parse PGN: {str(e)}")
+        raise HTTPException(status_code=400, detail=f"Failed to parse PGN: {str(e)}") from e
 
     if not parsed.moves:
         raise HTTPException(status_code=400, detail="PGN has no valid moves.")
@@ -25,16 +32,20 @@ def analyze_pgn_endpoint(payload: PGNAnalysisRequest):
         if payload.create_reel:
             feed_service.add_custom_game_reel(analysis)
         return analysis
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error analyzing game: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error analyzing game: {str(e)}") from e
 
 
 @router.post("/fen", response_model=FENAnalysisResponse)
-def analyze_fen_endpoint(payload: FENAnalysisRequest):
+def analyze_fen_endpoint(payload: FENAnalysisRequest) -> FENAnalysisResponse:
     try:
         board = chess.Board(payload.fen)
+        if not board.is_valid():
+            raise ValueError("Invalid position")
     except Exception:
-        raise HTTPException(status_code=400, detail="Invalid FEN string")
+        raise HTTPException(status_code=400, detail="Invalid FEN string") from None
 
     try:
         res = evaluator.evaluate_position(board, depth=payload.depth or 12, multipv=3)
@@ -47,5 +58,7 @@ def analyze_fen_endpoint(payload: FENAnalysisRequest):
             win_chance_white=res.get("win_chance_white", 50.0),
             top_lines=res.get("top_lines", []),
         )
+    except RuntimeError as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Engine evaluation error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Engine evaluation error: {str(e)}") from e

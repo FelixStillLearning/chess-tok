@@ -1,7 +1,8 @@
 import io
+from typing import Dict, List, Optional
+
 import chess
 import chess.pgn
-from typing import Optional, List, Dict, Any
 
 
 class ParsedMove:
@@ -75,6 +76,11 @@ def parse_pgn_text(pgn_text: str) -> ParsedGame:
     if game is None:
         raise ValueError("Invalid PGN text: could not parse chess game.")
 
+    if game.errors:
+        raise ValueError(f"Invalid game: {game.errors[0]}")
+    if pgn_io.read().strip():
+        raise ValueError("Import one game at a time.")
+
     headers = dict(game.headers)
     white = headers.get("White", "White Player")
     black = headers.get("Black", "Black Player")
@@ -88,14 +94,20 @@ def parse_pgn_text(pgn_text: str) -> ParsedGame:
     opening = headers.get("Opening", eco)
 
     board = game.board()
+    if type(board) is not chess.Board or board.chess960 or not board.is_valid():
+        raise ValueError("A valid standard chess position is required.")
     starting_fen = board.fen()
     moves: List[ParsedMove] = []
 
     ply = 0
-    node = game
+    node: chess.pgn.GameNode = game
     while node.variations:
         next_node = node.variation(0)
         move = next_node.move
+        if not move or not board.is_legal(move):
+            raise ValueError(f"Illegal move at ply {ply + 1}.")
+        if ply >= 600:
+            raise ValueError("Import at most 600 plies per game.")
         color = "white" if board.turn == chess.WHITE else "black"
         move_number = board.fullmove_number
         san = board.san(move)

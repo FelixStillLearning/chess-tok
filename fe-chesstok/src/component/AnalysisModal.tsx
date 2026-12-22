@@ -1,8 +1,9 @@
 import React from 'react';
-import { X, Sparkles, AlertTriangle, AlertOctagon, Check, Star, Trophy, Copy, CheckCheck } from 'lucide-react';
+import { X, Sparkles, AlertTriangle, AlertOctagon, Star, Trophy, Copy, CheckCheck } from 'lucide-react';
 import { GameAccuracy, KeyMoment, MoveEvaluation } from '../types';
 
 interface AnalysisModalProps {
+  analysisSource?: 'stockfish' | 'material' | 'unknown';
   isOpen: boolean;
   onClose: () => void;
   whitePlayer: string;
@@ -16,24 +17,30 @@ interface AnalysisModalProps {
 
 export const AnalysisModal: React.FC<AnalysisModalProps> = ({
   isOpen,
+  analysisSource,
   onClose,
   whitePlayer,
   blackPlayer,
-  result,
   accuracy,
   keyMoments,
   moves,
   onSelectPly,
 }) => {
-  const [copied, setCopied] = React.useState(false);
+  const [copyStatus, setCopyStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle');
 
   if (!isOpen) return null;
 
-  const copyPgn = () => {
+  const copyPgn = async () => {
+    const fen = moves[0]?.fen_before;
+    const setup = fen ? `[SetUp "1"]\n[FEN "${fen}"]\n\n` : '';
     const pgnText = moves.map((m) => `${m.color === 'white' ? `${m.move_number}. ` : ''}${m.san}`).join(' ');
-    navigator.clipboard.writeText(pgnText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(setup + pgnText);
+      setCopyStatus('copied');
+    } catch {
+      setCopyStatus('failed');
+    }
+    setTimeout(() => setCopyStatus('idle'), 2000);
   };
 
   const whiteCounts = accuracy?.white_counts;
@@ -47,7 +54,7 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-400" />
             <h3 className="text-base font-extrabold text-white tracking-wide">
-              Stockfish Game Review
+              {analysisSource === 'stockfish' ? 'Stockfish Game Review' : analysisSource === 'material' ? 'Material-only review' : 'Game review · engine unknown'}
             </h3>
           </div>
           <button
@@ -67,7 +74,7 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
                 {whitePlayer} (White)
               </span>
               <span className="text-3xl font-black text-white font-mono">
-                {accuracy?.white ?? 85}%
+                {accuracy?.white == null ? '—' : `${accuracy.white}%`}
               </span>
               <span className="text-[10px] uppercase font-bold text-emerald-400 mt-1">
                 Accuracy
@@ -79,7 +86,7 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
                 {blackPlayer} (Black)
               </span>
               <span className="text-3xl font-black text-white font-mono">
-                {accuracy?.black ?? 85}%
+                {accuracy?.black == null ? '—' : `${accuracy.black}%`}
               </span>
               <span className="text-[10px] uppercase font-bold text-cyan-400 mt-1">
                 Accuracy
@@ -175,8 +182,8 @@ export const AnalysisModal: React.FC<AnalysisModalProps> = ({
             onClick={copyPgn}
             className="w-full py-3 bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 border border-white/10 transition-colors"
           >
-            {copied ? <CheckCheck className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? 'PGN Copied to Clipboard!' : 'Copy Game PGN'}</span>
+            {copyStatus === 'copied' ? <CheckCheck className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+            <span>{copyStatus === 'copied' ? 'PGN Copied to Clipboard!' : copyStatus === 'failed' ? 'Copy failed. Try again.' : 'Copy Game PGN'}</span>
           </button>
         </div>
       </div>

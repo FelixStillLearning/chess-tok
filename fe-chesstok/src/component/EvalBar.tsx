@@ -14,9 +14,9 @@ export const EvalBar: React.FC<EvalBarProps> = ({
   isFlipped = false,
 }) => {
   // Format score text
-  let evalText = '0.0';
+  let evalText = '—';
   if (mateIn !== null) {
-    evalText = `M${Math.abs(mateIn)}`;
+    evalText = mateIn === 0 ? '#' : `M${Math.abs(mateIn)}`;
   } else if (scoreCp !== null) {
     const pawns = (scoreCp / 100).toFixed(1);
     evalText = scoreCp > 0 ? `+${pawns}` : pawns;

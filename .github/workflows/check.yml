@@ -1,0 +1,27 @@
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.13", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -x check && test -x .githooks/pre-commit && test -x start.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: fe-chesstok/package-lock.json
+      - run: pip install -r be-chesstok/requirements-dev.txt
+      - run: npm ci
+        working-directory: fe-chesstok
+      - run: ./check
+      - run: npm run test:layout
+        working-directory: fe-chesstok

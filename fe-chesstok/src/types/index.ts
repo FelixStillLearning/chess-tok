@@ -53,8 +53,8 @@ export interface PlayerAccuracyCounts {
 }
 
 export interface GameAccuracy {
-  white: number;
-  black: number;
+  white: number | null;
+  black: number | null;
   white_counts: PlayerAccuracyCounts;
   black_counts: PlayerAccuracyCounts;
 }
@@ -69,6 +69,7 @@ export interface Comment {
 }
 
 export interface FeedReel {
+  analysis_source?: 'stockfish' | 'material' | 'unknown';
   id: string;
   title: string;
   subtitle: string;

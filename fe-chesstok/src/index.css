@@ -67,3 +67,14 @@
   background: rgba(255, 255, 255, 0.2);
   border-radius: 9999px;
 }
+
+@container (height < 450px) {
+  .reel-actions .action-label {
+    display: none;
+  }
+}
+@container (height < 395px) {
+  .reel-actions > div > button:not(.absolute) {
+    padding: 2px;
+  }
+}

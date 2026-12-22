@@ -2,6 +2,22 @@ import { FeedReel, Comment, GameAnalysis, UserGameImport } from '../types';
 
 const API_BASE = '/api';
 
+export interface HealthStatus {
+  status: string;
+  app: string;
+  stockfish_path: string | null;
+  engine_active: boolean;
+  feed_count: number;
+}
+
+export async function fetchHealth(): Promise<HealthStatus> {
+  const res = await fetch(`${API_BASE}/health`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch health: ${res.statusText}`);
+  }
+  return res.json();
+}
+
 export async function fetchFeed(category?: string): Promise<FeedReel[]> {
   const url = category && category !== 'all' ? `${API_BASE}/feed?category=${category}` : `${API_BASE}/feed`;
   const res = await fetch(url);
@@ -68,7 +84,7 @@ export async function analyzePGN(pgn: string, depth = 10, createReel = true): Pr
   return res.json();
 }
 
-export async function analyzeFEN(fen: string, depth = 12): Promise<any> {
+export async function analyzeFEN(fen: string, depth = 12): Promise<Record<string, unknown>> {
   const res = await fetch(`${API_BASE}/analyze/fen`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -81,7 +97,7 @@ export async function analyzeFEN(fen: string, depth = 12): Promise<any> {
 }
 
 export async function importChessCom(username: string): Promise<UserGameImport[]> {
-  const res = await fetch(`${API_BASE}/import/chesscom/${username}`);
+  const res = await fetch(`${API_BASE}/import/chesscom/${encodeURIComponent(username)}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Failed to import from Chess.com');
@@ -90,10 +106,42 @@ export async function importChessCom(username: string): Promise<UserGameImport[]
 }
 
 export async function importLichess(username: string): Promise<UserGameImport[]> {
-  const res = await fetch(`${API_BASE}/import/lichess/${username}`);
+  const res = await fetch(`${API_BASE}/import/lichess/${encodeURIComponent(username)}`);
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.detail || 'Failed to import from Lichess');
+  }
+  return res.json();
+}
+
+export interface ImportJobStatus {
+  job_id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  current_ply: number;
+  total_plies: number;
+  reel_ids: string[];
+  error: string | null;
+}
+
+export async function startBackgroundImport(pgn: string, depth = 10): Promise<ImportJobStatus> {
+  const res = await fetch(`${API_BASE}/import/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pgn, depth, create_reel: true }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to start background analysis');
+  }
+  return res.json();
+}
+
+export async function fetchImportJob(jobId: string): Promise<ImportJobStatus> {
+  const res = await fetch(`${API_BASE}/import/jobs/${jobId}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to fetch import job status');
   }
   return res.json();
 }

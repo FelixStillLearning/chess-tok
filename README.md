@@ -40,6 +40,8 @@ ChessTok brings the addictive, immersive vertical scrolling experience of TikTok
 - Instant feedback when finding the brilliant solution.
 
 ### 📥 Game Importer
+Import one standard game at a time, up to 100,000 PGN characters and 600 plies.
+One Stockfish worker handles up to four pending imports including the running game. The last 100 job results are kept in SQLite. Interrupted imports can be retried after restart.
 - **Paste PGN**: Analyze any PGN string and generate a new ChessTok reel immediately.
 - **Chess.com Integration**: Fetch recent archived games by username and review them.
 - **Lichess Integration**: Fetch live user games directly into ChessTok.
@@ -79,7 +81,7 @@ ChessTok brings the addictive, immersive vertical scrolling experience of TikTok
 cd be-chesstok
 # Using Linux virtualenv
 source .venv-linux/bin/activate
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 API Documentation will be available at: [http://localhost:8000/docs](http://localhost:8000/docs)
 
@@ -112,3 +114,7 @@ Run backend tests:
 cd be-chesstok
 PYTHONPATH=. .venv-linux/bin/pytest tests/ -v
 ```
+
+For local checks, install `be-chesstok/requirements-dev.txt` in the backend virtual environment and run `npm ci` in `fe-chesstok`. Run `./check` from the repository root. Enable the same checks before commits with `git config core.hooksPath .githooks`.
+
+After a build, run `npm run test:layout` in `fe-chesstok` with Chrome installed or set `CHROME_PATH` to a Chromium executable.
