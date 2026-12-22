@@ -1,7 +1,12 @@
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
+from app.main import app
 from app.services.analyzer import centipawns_to_win_chance, evaluator
+from app.services.feed_service import feed_service
+from app.services.storage import ReelStorage
 
 
 def test_health_check(client: TestClient) -> None:
@@ -117,3 +122,35 @@ def test_analyze_pgn_rejected_when_stockfish_unavailable(
     )
     assert resp.status_code == 503
     assert "Stockfish" in resp.json()["detail"]
+
+
+def test_sqlite_persistence_across_restart(tmp_path: Path, fake_engine: object) -> None:
+    db_path = tmp_path / "persist.db"
+    feed_service.set_storage(ReelStorage(db_path))
+
+    with TestClient(app) as c1:
+        assert c1.post("/api/feed/reel_opera_game/like").status_code == 200
+        assert c1.post("/api/feed/reel_opera_game/bookmark").status_code == 200
+        assert c1.post(
+            "/api/feed/reel_opera_game/comments",
+            json={"author": "Persister", "text": "Survives restart!"},
+        ).status_code == 200
+        assert c1.post(
+            "/api/analyze/pgn",
+            json={"pgn": "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0", "depth": 8, "create_reel": True},
+        ).status_code == 200
+
+    # Simulate fresh process restart pointing at the same SQLite file
+    feed_service.set_storage(ReelStorage(db_path))
+    with TestClient(app) as c2:
+        reel = c2.get("/api/feed/reel_opera_game").json()
+        assert reel["is_liked"] is True
+        assert reel["likes_count"] == 1
+        assert reel["is_bookmarked"] is True
+        assert reel["bookmarks_count"] == 1
+        assert reel["comments_count"] == 1
+        assert reel["comments"][0]["text"] == "Survives restart!"
+
+        feed = c2.get("/api/feed").json()
+        assert len(feed) >= 5
+        assert feed[0]["category"] == "community"

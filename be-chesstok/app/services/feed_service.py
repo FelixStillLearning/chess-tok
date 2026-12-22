@@ -1,6 +1,7 @@
 import uuid
 from typing import Any, Dict, List, Optional
 
+from app.core.config import config
 from app.models.evaluation import (
     Comment,
     FeedReel,
@@ -8,6 +9,7 @@ from app.models.evaluation import (
 )
 from app.services.classifier import analyze_game, generate_viral_caption
 from app.services.parser import parse_pgn_text
+from app.services.storage import ReelStorage
 
 # Initial curated viral reels for the ChessTok feed
 PRELOADED_PGNS: List[Dict[str, Any]] = [
@@ -114,11 +116,18 @@ PRELOADED_PGNS: List[Dict[str, Any]] = [
 
 
 class FeedService:
-    def __init__(self) -> None:
-        self._reels: Dict[str, FeedReel] = {}
+    def __init__(self, storage: Optional[ReelStorage] = None) -> None:
+        self._storage = storage or ReelStorage(config.db_path)
+
+    def set_storage(self, storage: ReelStorage) -> None:
+        self._storage = storage
 
     def load(self) -> None:
-        for item in PRELOADED_PGNS:
+        self._storage.init_schema()
+        total = len(PRELOADED_PGNS)
+        for idx, item in enumerate(PRELOADED_PGNS):
+            if self._storage.has_reel(item["id"]):
+                continue
             try:
                 parsed = parse_pgn_text(item["pgn"])
                 analysis = analyze_game(parsed, depth=10)
@@ -150,39 +159,23 @@ class FeedService:
                     puzzle_hint=item.get("puzzle_hint"),
                     comments=item.get("comments", []),
                 )
-                self._reels[reel.id] = reel
+                self._storage.save_reel(reel, sort_order=total - idx)
             except Exception as e:
                 print(f"Error initializing preloaded reel {item['id']}: {e}")
 
     def get_feed(self, category: Optional[str] = None) -> List[FeedReel]:
-        reels = list(self._reels.values())
-        if category and category != "all":
-            return [r for r in reels if r.category == category]
-        return reels
+        return self._storage.list_reels(category=category)
 
     def get_reel(self, reel_id: str) -> Optional[FeedReel]:
-        return self._reels.get(reel_id)
+        return self._storage.get_reel(reel_id)
 
     def toggle_like(self, reel_id: str) -> Optional[FeedReel]:
-        reel = self._reels.get(reel_id)
-        if not reel:
-            return None
-        reel.is_liked = not reel.is_liked
-        reel.likes_count += 1 if reel.is_liked else -1
-        return reel
+        return self._storage.toggle_like(reel_id)
 
     def toggle_bookmark(self, reel_id: str) -> Optional[FeedReel]:
-        reel = self._reels.get(reel_id)
-        if not reel:
-            return None
-        reel.is_bookmarked = not reel.is_bookmarked
-        reel.bookmarks_count += 1 if reel.is_bookmarked else -1
-        return reel
+        return self._storage.toggle_bookmark(reel_id)
 
     def add_comment(self, reel_id: str, author: str, text: str) -> Optional[Comment]:
-        reel = self._reels.get(reel_id)
-        if not reel:
-            return None
         new_comment = Comment(
             id=str(uuid.uuid4())[:8],
             author=author,
@@ -191,9 +184,7 @@ class FeedService:
             likes=0,
             time_ago="Just now",
         )
-        reel.comments.insert(0, new_comment)
-        reel.comments_count += 1
-        return new_comment
+        return self._storage.add_comment(reel_id, new_comment)
 
     def add_custom_game_reel(self, analysis: GameAnalysis) -> FeedReel:
         """Creates a viral ChessTok reel from a newly analyzed game."""
@@ -225,7 +216,7 @@ class FeedService:
             comments=[],
         )
         # Prepend to feed so it shows up at the top
-        self._reels[new_reel.id] = new_reel
+        self._storage.save_reel(new_reel)
         return new_reel
 
 

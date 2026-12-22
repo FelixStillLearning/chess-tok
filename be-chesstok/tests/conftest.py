@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from pathlib import Path
 
 import chess
 import chess.engine
@@ -7,6 +8,8 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.services.analyzer import evaluator
+from app.services.feed_service import feed_service
+from app.services.storage import ReelStorage
 
 VALUES = {chess.PAWN: 100, chess.KNIGHT: 300, chess.BISHOP: 300, chess.ROOK: 500, chess.QUEEN: 900, chess.KING: 0}
 
@@ -43,6 +46,7 @@ def fake_engine(monkeypatch: pytest.MonkeyPatch) -> FakeEngine:
 
 
 @pytest.fixture
-def client(fake_engine: FakeEngine) -> Iterator[TestClient]:
+def client(fake_engine: FakeEngine, tmp_path: Path) -> Iterator[TestClient]:
+    feed_service.set_storage(ReelStorage(tmp_path / "test.db"))
     with TestClient(app) as c:
         yield c
