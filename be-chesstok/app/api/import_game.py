@@ -3,9 +3,57 @@ from typing import List
 import httpx
 from fastapi import APIRouter, HTTPException
 
-from app.models.reports import UserGameImport
+from app.models.reports import ImportJobResponse, PGNAnalysisRequest, UserGameImport
+from app.services.analyzer import evaluator
+from app.services.import_jobs import import_job_manager
+from app.services.parser import parse_pgn_text
 
 router = APIRouter(prefix="/api/import", tags=["import"])
+
+
+@router.post("/analyze", response_model=ImportJobResponse, status_code=202)
+def start_import_analysis(payload: PGNAnalysisRequest) -> ImportJobResponse:
+    """Starts background Stockfish analysis for an imported PGN and creates up to 3 reels."""
+    if not evaluator.is_available:
+        raise HTTPException(
+            status_code=503,
+            detail="Stockfish engine is not available. Import and analysis require Stockfish.",
+        )
+
+    try:
+        parsed = parse_pgn_text(payload.pgn)
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Failed to parse PGN: {str(e)}") from e
+
+    if not parsed.moves:
+        raise HTTPException(status_code=400, detail="PGN has no valid moves.")
+
+    job = import_job_manager.start_job(parsed, depth=payload.depth or 10)
+    return ImportJobResponse(
+        job_id=job.job_id,
+        status=job.status,
+        progress=job.progress,
+        current_ply=job.current_ply,
+        total_plies=job.total_plies,
+        reel_ids=job.reel_ids,
+        error=job.error,
+    )
+
+
+@router.get("/jobs/{job_id}", response_model=ImportJobResponse)
+def get_import_job_status(job_id: str) -> ImportJobResponse:
+    job = import_job_manager.get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Import job not found")
+    return ImportJobResponse(
+        job_id=job.job_id,
+        status=job.status,
+        progress=job.progress,
+        current_ply=job.current_ply,
+        total_plies=job.total_plies,
+        reel_ids=job.reel_ids,
+        error=job.error,
+    )
 
 
 @router.get("/chesscom/{username}", response_model=List[UserGameImport])

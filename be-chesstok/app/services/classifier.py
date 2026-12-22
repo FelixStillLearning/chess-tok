@@ -1,5 +1,5 @@
 import math
-from typing import Any, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import chess
 
@@ -156,7 +156,11 @@ def generate_viral_caption(white: str, black: str, key_moments: List[KeyMoment],
     return title, subtitle, hashtags
 
 
-def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
+def analyze_game(
+    parsed_game: ParsedGame,
+    depth: int = 12,
+    on_progress: Optional[Callable[[int, int], None]] = None,
+) -> GameAnalysis:
     """
     Performs full move-by-move engine evaluation and classification for a game.
     """
@@ -171,8 +175,9 @@ def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
 
     # Initial evaluation
     current_eval = evaluator.evaluate_position(board, depth=depth)
+    total_moves = len(parsed_game.moves)
 
-    for parsed_move in parsed_game.moves:
+    for idx, parsed_move in enumerate(parsed_game.moves):
         move = chess.Move.from_uci(parsed_move.uci)
         is_white = board.turn == chess.WHITE
         color_str = "white" if is_white else "black"
@@ -260,6 +265,8 @@ def analyze_game(parsed_game: ParsedGame, depth: int = 12) -> GameAnalysis:
             )
 
         current_eval = next_eval
+        if on_progress is not None:
+            on_progress(idx + 1, total_moves)
 
     white_acc = calculate_accuracy(white_losses)
     black_acc = calculate_accuracy(black_losses)

@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, UploadCloud, Loader2, Sparkles, ChevronRight, AlertTriangle } from 'lucide-react';
-import { analyzePGN, importChessCom, importLichess } from '../services/api';
+import { fetchImportJob, importChessCom, importLichess, startBackgroundImport } from '../services/api';
 import { UserGameImport } from '../types';
 
 interface ImportModalProps {
@@ -22,7 +22,17 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [importedGames, setImportedGames] = useState<UserGameImport[]>([]);
   const [loading, setLoading] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
+  const [progress, setProgress] = useState<{ pct: number; current: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (pollRef.current !== null) {
+        window.clearTimeout(pollRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
 
@@ -30,14 +40,42 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     if (!pgn.trim()) return;
     setError(null);
     setAnalyzing(true);
+    setProgress({ pct: 0, current: 0, total: 0 });
     try {
-      await analyzePGN(pgn.trim(), 10, true);
-      onGameImported();
-      onClose();
+      const job = await startBackgroundImport(pgn.trim(), 10);
+      setProgress({ pct: job.progress, current: job.current_ply, total: job.total_plies });
+
+      const poll = async (jobId: string): Promise<void> => {
+        const status = await fetchImportJob(jobId);
+        setProgress({
+          pct: status.progress,
+          current: status.current_ply,
+          total: status.total_plies,
+        });
+        if (status.status === 'completed') {
+          setAnalyzing(false);
+          setProgress(null);
+          onGameImported();
+          onClose();
+          return;
+        }
+        if (status.status === 'failed') {
+          setAnalyzing(false);
+          setProgress(null);
+          setError(status.error || 'Background analysis failed');
+          return;
+        }
+        await new Promise<void>((resolve) => {
+          pollRef.current = window.setTimeout(resolve, 250);
+        });
+        return poll(jobId);
+      };
+
+      await poll(job.job_id);
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Analysis failed');
-    } finally {
       setAnalyzing(false);
+      setProgress(null);
     }
   };
 
@@ -135,6 +173,29 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {error && (
             <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-300 text-xs">
               {error}
+            </div>
+          )}
+          {analyzing && progress && (
+            <div
+              role="progressbar"
+              aria-valuenow={progress.pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-xl space-y-2"
+            >
+              <div className="flex items-center justify-between text-xs text-cyan-300 font-semibold">
+                <span>
+                  Analyzing in background
+                  {progress.total > 0 ? ` (${progress.current}/${progress.total} moves)` : '...'}
+                </span>
+                <span>{progress.pct}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-cyan-400 transition-all duration-200"
+                  style={{ width: `${progress.pct}%` }}
+                />
+              </div>
             </div>
           )}
 

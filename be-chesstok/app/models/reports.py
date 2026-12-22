@@ -49,3 +49,13 @@ class UserGameImport(BaseModel):
     result: str
     time_control: str
     date: str
+
+
+class ImportJobResponse(BaseModel):
+    job_id: str
+    status: str
+    progress: int
+    current_ply: int
+    total_plies: int
+    reel_ids: List[str] = Field(default_factory=list)
+    error: Optional[str] = None

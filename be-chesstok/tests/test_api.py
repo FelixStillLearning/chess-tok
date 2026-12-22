@@ -1,5 +1,8 @@
+import time
 from pathlib import Path
+from typing import Any
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -154,3 +157,104 @@ def test_sqlite_persistence_across_restart(tmp_path: Path, fake_engine: object) 
         feed = c2.get("/api/feed").json()
         assert len(feed) >= 5
         assert feed[0]["category"] == "community"
+
+
+def test_background_import_job_creates_max_3_reels(client: TestClient) -> None:
+    pgn = """[Event "Background Import Test"]
+[White "Alice"]
+[Black "Bob"]
+[Result "1-0"]
+
+1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0"""
+    resp = client.post("/api/import/analyze", json={"pgn": pgn, "depth": 8})
+    assert resp.status_code == 202
+    job_id = resp.json()["job_id"]
+
+    job_data: dict[str, Any] = {}
+    for _ in range(50):
+        poll = client.get(f"/api/import/jobs/{job_id}")
+        assert poll.status_code == 200
+        job_data = poll.json()
+        if job_data["status"] in ("completed", "failed"):
+            break
+        time.sleep(0.02)
+
+    assert job_data["status"] == "completed"
+    assert job_data["progress"] == 100
+    assert 1 <= len(job_data["reel_ids"]) <= 3
+
+    feed_ids = {r["id"] for r in client.get("/api/feed").json()}
+    for rid in job_data["reel_ids"]:
+        assert rid in feed_ids
+
+
+def test_background_import_rejected_without_stockfish(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(evaluator, "_engine", None)
+    resp = client.post("/api/import/analyze", json={"pgn": "1. e4 e5 1-0", "depth": 8})
+    assert resp.status_code == 503
+
+
+def test_chesscom_and_lichess_import_with_mock_data(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FakeResponse:
+        def __init__(self, status_code: int = 200, json_data: Any = None, text: str = "") -> None:
+            self.status_code = status_code
+            self._json = json_data
+            self.text = text
+
+        def json(self) -> Any:
+            return self._json
+
+        def raise_for_status(self) -> None:
+            if self.status_code >= 400:
+                raise httpx.HTTPStatusError("err", request=httpx.Request("GET", "https://example.com"), response=httpx.Response(self.status_code))
+
+    class FakeAsyncClient:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            pass
+
+        async def __aenter__(self) -> "FakeAsyncClient":
+            return self
+
+        async def __aexit__(self, *args: Any) -> None:
+            pass
+
+        async def get(self, url: str) -> FakeResponse:
+            if "chess.com/pub/player/hikaru/games/archives" in url:
+                return FakeResponse(json_data={"archives": ["https://api.chess.com/pub/player/hikaru/games/2026/12"]})
+            if "chess.com/pub/player/hikaru/games/2026/12" in url:
+                return FakeResponse(
+                    json_data={
+                        "games": [
+                            {
+                                "url": "https://chess.com/game/1",
+                                "pgn": "1. e4 e5 2. Nf3 Nc6 1-0",
+                                "white": {"username": "hikaru", "rating": 3200, "result": "win"},
+                                "black": {"username": "opponent", "rating": 2900, "result": "resigned"},
+                                "time_class": "blitz",
+                                "end_time": 1700000000,
+                            }
+                        ]
+                    }
+                )
+            if "lichess.org/api/games/user/drnykterstein" in url:
+                ndjson = '{"id":"abc123","pgn":"1. d4 d5 1-0","players":{"white":{"user":{"name":"DrNykterstein"},"rating":3100},"black":{"user":{"name":"Challenger"},"rating":2800}},"winner":"white","speed":"bullet","createdAt":1700000000}'
+                return FakeResponse(text=ndjson)
+            return FakeResponse(status_code=404)
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeAsyncClient)
+
+    cc_resp = client.get("/api/import/chesscom/hikaru")
+    assert cc_resp.status_code == 200
+    cc_games = cc_resp.json()
+    assert len(cc_games) == 1
+    assert "hikaru" in cc_games[0]["white"]
+
+    li_resp = client.get("/api/import/lichess/drnykterstein")
+    assert li_resp.status_code == 200
+    li_games = li_resp.json()
+    assert len(li_games) == 1
+    assert "DrNykterstein" in li_games[0]["white"]

@@ -10,6 +10,10 @@ vi.mock('./services/api', () => ({
   toggleLike: vi.fn(),
   toggleBookmark: vi.fn(),
   postComment: vi.fn(),
+  startBackgroundImport: vi.fn(),
+  fetchImportJob: vi.fn(),
+  importChessCom: vi.fn(),
+  importLichess: vi.fn(),
 }));
 
 const makePuzzleReel = (): FeedReel => ({
@@ -141,5 +145,45 @@ describe('App', () => {
     // Share copies per-reel URL
     fireEvent.click(screen.getByTitle('Share'));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining('?reel=reel_two'));
+  });
+
+  it('runs background import with progress and refreshes feed on completion', async () => {
+    vi.mocked(api.fetchFeed).mockResolvedValue([]);
+    vi.mocked(api.startBackgroundImport).mockResolvedValue({
+      job_id: 'job_123',
+      status: 'running',
+      progress: 50,
+      current_ply: 2,
+      total_plies: 4,
+      reel_ids: [],
+      error: null,
+    });
+    vi.mocked(api.fetchImportJob).mockResolvedValue({
+      job_id: 'job_123',
+      status: 'completed',
+      progress: 100,
+      current_ply: 4,
+      total_plies: 4,
+      reel_ids: ['user_1_km_3'],
+      error: null,
+    });
+
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByText('Import Game')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByText('Import Game'));
+    const textarea = screen.getByPlaceholderText(/1\. e4 e5/);
+    fireEvent.change(textarea, { target: { value: '1. e4 e5 2. Nf3 Nc6 1-0' } });
+    fireEvent.click(screen.getByText('Analyze & Create Reel'));
+
+    await waitFor(() => {
+      expect(api.startBackgroundImport).toHaveBeenCalledWith('1. e4 e5 2. Nf3 Nc6 1-0', 10);
+      expect(api.fetchImportJob).toHaveBeenCalledWith('job_123');
+    });
+    await waitFor(() => {
+      expect(vi.mocked(api.fetchFeed).mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

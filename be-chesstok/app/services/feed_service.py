@@ -6,6 +6,7 @@ from app.models.evaluation import (
     Comment,
     FeedReel,
     GameAnalysis,
+    MoveClassification,
 )
 from app.services.classifier import analyze_game, generate_viral_caption
 from app.services.parser import parse_pgn_text
@@ -218,6 +219,61 @@ class FeedService:
         # Prepend to feed so it shows up at the top
         self._storage.save_reel(new_reel)
         return new_reel
+
+    def create_reels_from_analysis(self, analysis: GameAnalysis, max_reels: int = 3) -> List[FeedReel]:
+        """Creates up to max_reels (default 3) ChessTok reels from key moments in a game."""
+        if not analysis.key_moments:
+            return [self.add_custom_game_reel(analysis)]
+
+        priority_order = {
+            MoveClassification.BRILLIANT: 0,
+            MoveClassification.BLUNDER: 1,
+            MoveClassification.GREAT: 2,
+        }
+        sorted_moments = sorted(
+            analysis.key_moments,
+            key=lambda km: (priority_order.get(km.classification, 3), km.ply),
+        )[:max_reels]
+
+        created: List[FeedReel] = []
+        for km in sorted_moments:
+            if km.classification == MoveClassification.BLUNDER:
+                category = "blunders"
+                title = f"BLUNDER: {km.title}"
+            elif km.classification == MoveClassification.BRILLIANT:
+                category = "tactics"
+                title = f"BRILLIANT: {km.title}"
+            else:
+                category = "community"
+                title = f"TURNING POINT: {km.title}"
+
+            reel = FeedReel(
+                id=f"user_{analysis.id}_km_{km.ply}",
+                title=title,
+                subtitle=f"{analysis.white} vs {analysis.black} ({analysis.result})",
+                caption=f"{km.description} | Accuracy: White {analysis.accuracy.white}%, Black {analysis.accuracy.black}%. #chesstok #analysis",
+                hashtags=["#chesstok", "#analysis", f"#{km.classification.value}"],
+                category=category,
+                sound_title="ChessTok Community Review - Trending Audio",
+                author_name="ChessTok User",
+                author_avatar="https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=100&h=100&fit=crop&crop=faces",
+                white_player=analysis.white,
+                white_elo=analysis.white_elo,
+                black_player=analysis.black,
+                black_elo=analysis.black_elo,
+                result=analysis.result,
+                likes_count=0,
+                comments_count=0,
+                bookmarks_count=0,
+                moves=analysis.moves,
+                key_moments=[km],
+                accuracy=analysis.accuracy,
+                comments=[],
+            )
+            self._storage.save_reel(reel)
+            created.append(reel)
+
+        return created
 
 
 feed_service = FeedService()

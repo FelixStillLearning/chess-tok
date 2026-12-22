@@ -113,3 +113,35 @@ export async function importLichess(username: string): Promise<UserGameImport[]>
   }
   return res.json();
 }
+
+export interface ImportJobStatus {
+  job_id: string;
+  status: 'queued' | 'running' | 'completed' | 'failed';
+  progress: number;
+  current_ply: number;
+  total_plies: number;
+  reel_ids: string[];
+  error: string | null;
+}
+
+export async function startBackgroundImport(pgn: string, depth = 10): Promise<ImportJobStatus> {
+  const res = await fetch(`${API_BASE}/import/analyze`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pgn, depth, create_reel: true }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to start background analysis');
+  }
+  return res.json();
+}
+
+export async function fetchImportJob(jobId: string): Promise<ImportJobStatus> {
+  const res = await fetch(`${API_BASE}/import/jobs/${jobId}`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.detail || 'Failed to fetch import job status');
+  }
+  return res.json();
+}
