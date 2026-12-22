@@ -39,15 +39,15 @@ const makePuzzleReel = (): FeedReel => ({
       ply: 0,
       move_number: 1,
       color: 'white',
-      san: 'e4',
-      uci: 'e2e4',
-      fen_before: 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1',
-      fen_after: 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1',
-      score_cp: 20,
-      mate_in: null,
-      win_chance_white: 52,
-      best_move_san: 'e4',
-      best_move_uci: 'e2e4',
+      san: 'Qe8#',
+      uci: 'e2e8',
+      fen_before: '6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1',
+      fen_after: '4Q1k1/5ppp/8/8/8/8/5PPP/5NK1 b - - 1 1',
+      score_cp: null,
+      mate_in: 0,
+      win_chance_white: 100,
+      best_move_san: 'Qe8#',
+      best_move_uci: 'e2e8',
       classification: 'best',
       is_sacrifice: false,
       commentary: null,
@@ -86,15 +86,50 @@ describe('App', () => {
     });
   });
 
-  it('renders puzzle_fen position instead of moves[0] in puzzle mode', async () => {
-    vi.mocked(api.fetchFeed).mockResolvedValue([makePuzzleReel()]);
+  it('starts at the puzzle position, allows retry, solves and resets the same replay', async () => {
+    const puzzle = makePuzzleReel();
+    vi.mocked(api.fetchFeed).mockResolvedValue([puzzle]);
     const { container } = render(<App />);
-    await waitFor(() => {
-      expect(screen.getByText('GUESS THE MOVE: Back-Rank Mate! ⚡')).toBeTruthy();
-    });
-    // puzzle_fen has 10 pieces (6k1/5ppp/8/8/8/8/4QPPP/5NK1), whereas moves[0] has 32 pieces.
-    const pieces = container.querySelectorAll('svg[viewBox="0 0 45 45"]');
-    expect(pieces.length).toBe(10);
+    await screen.findByText(puzzle.title);
+    const square = (index: number) => container.querySelectorAll('.grid-cols-8 > div')[index];
+    const e2 = 52, e3 = 44, e8 = 4;
+    expect(square(e2).querySelector('svg')).toBeTruthy();
+    expect(square(e8).querySelector('svg')).toBeNull();
+    fireEvent.click(square(e2));
+    fireEvent.click(square(e3));
+    expect(square(e2).querySelector('svg')).toBeTruthy();
+    expect(screen.getByText(/Try again/)).toBeTruthy();
+    fireEvent.click(square(e2));
+    fireEvent.click(square(e8));
+    expect(screen.getByText(/Puzzle Solved/)).toBeTruthy();
+    expect(screen.getByText('1.Qe8#')).toBeTruthy();
+    expect(screen.queryByText('⭐ BEST MOVE')).toBeNull();
+    expect(square(e8).querySelector('svg')).toBeTruthy();
+    fireEvent.click(screen.getByTitle('Reset to Start'));
+    expect(square(e2).querySelector('svg')).toBeTruthy();
+    expect(square(e8).querySelector('svg')).toBeNull();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(screen.getByText('1.Qe8#')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    expect(square(e2).querySelector('svg')).toBeTruthy();
+  });
+
+  it('labels material-only reviews, omits invented accuracy and exports the puzzle setup', async () => {
+    const puzzle = makePuzzleReel();
+    vi.mocked(api.fetchFeed).mockResolvedValue([{ ...puzzle, analysis_source: 'material' }]);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    render(<App />);
+    fireEvent.click(await screen.findByTitle('Engine Review'));
+    expect(screen.getByText('Material-only review')).toBeTruthy();
+    expect(screen.queryAllByText('85%')).toHaveLength(0);
+    fireEvent.click(screen.getByText('Copy Game PGN'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`[FEN "${puzzle.puzzle_fen}"]`));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('1. Qe8#'));
+    await screen.findByText('PGN Copied to Clipboard!');
+    writeText.mockRejectedValueOnce(new Error('denied'));
+    fireEvent.click(screen.getByText('PGN Copied to Clipboard!'));
+    await screen.findByText('Copy failed. Try again.');
   });
 
   it('shows warning banner when Stockfish engine is unavailable', async () => {

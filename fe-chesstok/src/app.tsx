@@ -37,6 +37,7 @@ export default function App() {
   const [engineActive, setEngineActive] = useState(true);
 
   // Auto-play timer & navigation refs
+  const toastTimerRef = useRef<number | undefined>(undefined);
   const playTimerRef = useRef<number | null>(null);
   const touchStartYRef = useRef<number | null>(null);
   const lastWheelNavRef = useRef<number>(0);
@@ -53,7 +54,8 @@ export default function App() {
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 2500);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToastMessage(null), 2500);
   };
 
   const applyReelDefaults = useCallback((reel: FeedReel | undefined) => {
@@ -69,7 +71,7 @@ export default function App() {
     } else if (reel.key_moments && reel.key_moments.length > 0) {
       setIsInteractive(false);
       const firstKm = reel.key_moments[0];
-      setCurrentPly(Math.max(0, firstKm.ply - 2));
+      setCurrentPly(Math.max(0, firstKm.ply - 1));
     } else {
       setIsInteractive(false);
       setCurrentPly(0);
@@ -123,13 +125,10 @@ export default function App() {
 
   // Current move object and FEN
   const moves = useMemo(() => currentReel?.moves ?? [], [currentReel]);
-  const isPuzzleWithFen = Boolean(currentReel?.puzzle_mode && currentReel?.puzzle_fen);
-  const currentMove: MoveEvaluation | null = isPuzzleWithFen ? null : (moves[currentPly] || null);
-  const currentFen = isPuzzleWithFen
-    ? (currentReel?.puzzle_fen as string)
-    : currentMove
-      ? currentMove.fen_after
-      : (moves[0] ? moves[0].fen_before : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+  // The counter is the number of plies played. Zero shows the starting position.
+  const currentMove = moves[currentPly - 1] ?? null;
+  const currentFen = currentMove?.fen_after ?? currentReel?.puzzle_fen ?? moves[0]?.fen_before ??
+    'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
   // Trigger sound when move changes
   const playMoveSound = useCallback((move: MoveEvaluation) => {
@@ -150,15 +149,11 @@ export default function App() {
 
   // Next move
   const handleStepNext = useCallback(() => {
-    if (currentPly < moves.length - 1) {
-      const nextPly = currentPly + 1;
-      setCurrentPly(nextPly);
-      if (moves[nextPly]) {
-        playMoveSound(moves[nextPly]);
-      }
-    } else {
-      setIsPlaying(false);
+    if (currentPly < moves.length) {
+      playMoveSound(moves[currentPly]);
+      setCurrentPly(currentPly + 1);
     }
+    if (currentPly + 1 >= moves.length) setIsPlaying(false);
   }, [currentPly, moves, playMoveSound]);
 
   // Previous move
@@ -304,6 +299,8 @@ export default function App() {
 
   // Puzzle solved handler
   const handlePuzzleSolved = () => {
+    setIsPlaying(false);
+    setCurrentPly(1);
     sounds.playSuccess();
     showToast('🎉 Brilliant! Puzzle Solved!');
   };
@@ -432,7 +429,7 @@ export default function App() {
               {/* Vertical Eval Bar */}
               <div className="h-[min(100cqh,280px)] sm:h-[min(100cqh,340px)]">
                 <EvalBar
-                  scoreCp={currentMove?.score_cp ?? 0}
+                  scoreCp={currentMove?.score_cp ?? null}
                   mateIn={currentMove?.mate_in ?? null}
                   winChanceWhite={currentMove?.win_chance_white ?? 50.0}
                   isFlipped={isFlipped}
@@ -452,10 +449,11 @@ export default function App() {
                         }
                       : null
                   }
-                  classification={currentMove?.classification ?? null}
+                  classification={currentReel.puzzle_mode || currentReel.analysis_source === 'material' ? null : currentMove?.classification ?? null}
                   isInteractive={isInteractive}
                   solutionMove={currentReel.puzzle_solution_moves?.[0]}
                   onSolved={handlePuzzleSolved}
+                  onIncorrect={() => showToast('Try again. Find mate in one.')}
                 />
               </div>
 
@@ -504,11 +502,15 @@ export default function App() {
             onTogglePlay={() => setIsPlaying(!isPlaying)}
             onStepPrev={handleStepPrev}
             onStepNext={handleStepNext}
-            onReset={() => setCurrentPly(0)}
+            onReset={() => {
+              setIsPlaying(false);
+              setCurrentPly(0);
+              setToastMessage(null);
+            }}
             onChangeSpeed={(s) => setSpeed(s)}
             onScrubPly={(ply) => {
               setCurrentPly(ply);
-              if (moves[ply]) playMoveSound(moves[ply]);
+              if (moves[ply - 1]) playMoveSound(moves[ply - 1]);
             }}
           />
         )}
@@ -555,7 +557,7 @@ export default function App() {
             accuracy={currentReel.accuracy}
             keyMoments={currentReel.key_moments}
             moves={currentReel.moves}
-            onSelectPly={(ply) => setCurrentPly(ply)}
+            onSelectPly={(ply) => setCurrentPly(ply + 1)}
           />
         </>
       )}

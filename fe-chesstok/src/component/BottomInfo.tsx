@@ -82,7 +82,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
           <input
             type="range"
             min={0}
-            max={Math.max(0, totalPlies - 1)}
+            max={totalPlies}
             value={currentPly}
             onChange={(e) => onScrubPly(parseInt(e.target.value, 10))}
             className="w-full h-1.5 bg-neutral-700 rounded-lg appearance-none cursor-pointer accent-cyan-400"
@@ -132,7 +132,7 @@ export const BottomInfo: React.FC<BottomInfoProps> = ({
             </button>
             <button
               onClick={onStepNext}
-              disabled={currentPly >= totalPlies - 1}
+              disabled={currentPly >= totalPlies}
               className="p-1.5 rounded-full hover:bg-white/10 active:scale-90 transition-all text-neutral-200 disabled:opacity-30"
               title="Next Move"
             >

@@ -10,7 +10,7 @@ interface ChessBoardProps {
   lastMove?: { from: string; to: string } | null;
   classification?: MoveClassification | null;
   isInteractive?: boolean;
-  onUserMove?: (from: string, to: string) => void;
+  onIncorrect?: () => void;
   solutionMove?: string | null;
   onSolved?: () => void;
 }
@@ -24,7 +24,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   lastMove = null,
   classification = null,
   isInteractive = false,
-  onUserMove,
+  onIncorrect,
   solutionMove,
   onSolved,
 }) => {
@@ -54,26 +54,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
         return;
       }
 
-      // Check if move is legal
-      try {
-        const moveAttempt = chess.move({
-          from: selectedSquare,
-          to: square,
-          promotion: 'q',
-        });
-
-        if (moveAttempt) {
-          if (onUserMove) {
-            onUserMove(selectedSquare, square);
-          }
-          if (solutionMove && moveAttempt.lan === solutionMove) {
-            if (onSolved) onSolved();
-          }
-          setSelection(null);
-          return;
-        }
-      } catch {
-        // illegal move
+      if (legalMoves.includes(square)) {
+        setSelection(null);
+        if (solutionMove === selectedSquare + square) onSolved?.();
+        else onIncorrect?.();
+        return;
       }
     }
 
