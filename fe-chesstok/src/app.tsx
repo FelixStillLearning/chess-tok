@@ -355,7 +355,7 @@ export default function App() {
   };
 
   return (
-    <div className="relative w-screen h-screen bg-black overflow-hidden flex items-center justify-center">
+    <div className="relative w-screen h-dvh bg-black overflow-hidden flex items-center justify-center">
       {/* Toast Notification */}
       {toastMessage && (
         <div className="absolute top-16 left-1/2 -translate-x-1/2 z-50 bg-neutral-900/90 text-white text-xs font-bold px-4 py-2 rounded-full border border-white/20 shadow-2xl backdrop-blur-md animate-fade-in flex items-center gap-2">
@@ -388,7 +388,7 @@ export default function App() {
         {!engineActive && (
           <div
             role="alert"
-            className="mx-3 mt-12 -mb-10 z-20 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] font-semibold flex items-center gap-2"
+            className="mx-3 shrink-0 z-20 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] font-semibold flex items-center gap-2"
           >
             <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             <span>Stockfish unavailable — game import disabled. Built-in games may use material only.</span>
@@ -426,11 +426,11 @@ export default function App() {
             </button>
           </div>
         ) : (
-          <div className="relative flex-1 flex flex-col justify-center px-3 pt-12 pb-2">
+          <div className="relative flex-1 min-h-0 flex flex-col justify-center px-3 py-1">
             {/* Board and Eval Bar Area */}
-            <div className="flex items-center justify-center gap-2 w-full my-auto">
+            <div className="flex items-center justify-center gap-2 w-full h-full [container-type:size]">
               {/* Vertical Eval Bar */}
-              <div className="h-[280px] sm:h-[340px]">
+              <div className="h-[min(100cqh,280px)] sm:h-[min(100cqh,340px)]">
                 <EvalBar
                   scoreCp={currentMove?.score_cp ?? 0}
                   mateIn={currentMove?.mate_in ?? null}
@@ -440,7 +440,7 @@ export default function App() {
               </div>
 
               {/* Chess Board */}
-              <div className="flex-1 max-w-[360px]">
+              <div className="flex-1 max-w-[min(100cqh,360px)]">
                 <ChessBoard
                   fen={currentFen}
                   isFlipped={isFlipped}
