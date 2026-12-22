@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, UploadCloud, Loader2, Sparkles, ChevronRight } from 'lucide-react';
+import { X, UploadCloud, Loader2, Sparkles, ChevronRight, AlertTriangle } from 'lucide-react';
 import { analyzePGN, importChessCom, importLichess } from '../services/api';
 import { UserGameImport } from '../types';
 
@@ -7,12 +7,14 @@ interface ImportModalProps {
   isOpen: boolean;
   onClose: () => void;
   onGameImported: () => void;
+  engineActive?: boolean;
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({
   isOpen,
   onClose,
   onGameImported,
+  engineActive = true,
 }) => {
   const [tab, setTab] = useState<'pgn' | 'chesscom' | 'lichess'>('pgn');
   const [pgnInput, setPgnInput] = useState('');
@@ -124,6 +126,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         {/* Content */}
         <div className="p-6 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
+          {!engineActive && (
+            <div className="p-3 bg-amber-500/15 border border-amber-500/30 rounded-xl text-amber-200 text-xs flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+              <span>Stockfish engine is unavailable. Importing and analyzing games is disabled.</span>
+            </div>
+          )}
           {error && (
             <div className="p-3 bg-rose-500/20 border border-rose-500/30 rounded-xl text-rose-300 text-xs">
               {error}
@@ -144,7 +152,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               />
               <button
                 onClick={() => handleAnalyzePgn(pgnInput)}
-                disabled={analyzing || !pgnInput.trim()}
+                disabled={!engineActive || analyzing || !pgnInput.trim()}
                 className="w-full py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/25 transition-all disabled:opacity-40"
               >
                 {analyzing ? (
@@ -200,8 +208,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       </div>
                       <button
                         onClick={() => handleAnalyzePgn(g.pgn)}
-                        disabled={analyzing}
-                        className="px-3 py-1.5 bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-black font-extrabold text-[11px] rounded-lg transition-all flex items-center gap-1 border border-cyan-500/30"
+                        disabled={!engineActive || analyzing}
+                        className="px-3 py-1.5 bg-cyan-500/20 hover:bg-cyan-500 text-cyan-300 hover:text-black font-extrabold text-[11px] rounded-lg transition-all flex items-center gap-1 border border-cyan-500/30 disabled:opacity-40"
                       >
                         {analyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Analyze'}
                         <ChevronRight className="w-3.5 h-3.5" />

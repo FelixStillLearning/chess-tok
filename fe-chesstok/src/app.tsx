@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { FeedReel, MoveEvaluation } from './types';
-import { fetchFeed, toggleLike, toggleBookmark, postComment } from './services/api';
+import { fetchFeed, fetchHealth, toggleLike, toggleBookmark, postComment } from './services/api';
 import { sounds } from './services/audio';
 import { ChessBoard } from './component/ChessBoard';
 import { EvalBar } from './component/EvalBar';
@@ -10,7 +10,7 @@ import { HeaderTabs } from './component/HeaderTabs';
 import { CommentsDrawer } from './component/CommentsDrawer';
 import { AnalysisModal } from './component/AnalysisModal';
 import { ImportModal } from './component/ImportModal';
-import { ChevronUp, ChevronDown, Sparkles } from 'lucide-react';
+import { ChevronUp, ChevronDown, Sparkles, AlertTriangle } from 'lucide-react';
 
 export default function App() {
   const [feed, setFeed] = useState<FeedReel[]>([]);
@@ -32,6 +32,7 @@ export default function App() {
   const [isAnalysisOpen, setIsAnalysisOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [engineActive, setEngineActive] = useState(true);
 
   // Auto-play timer ref
   const playTimerRef = useRef<number | null>(null);
@@ -79,6 +80,20 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false;
+    fetchHealth()
+      .then((health) => {
+        if (!cancelled) setEngineActive(health.engine_active);
+      })
+      .catch(() => {
+        // Ignore health check errors when backend is unreachable; feed error handles it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     fetchFeed(activeCategory)
       .then((data) => {
         if (cancelled) return;
@@ -103,10 +118,13 @@ export default function App() {
 
   // Current move object and FEN
   const moves = useMemo(() => currentReel?.moves ?? [], [currentReel]);
-  const currentMove: MoveEvaluation | null = moves[currentPly] || null;
-  const currentFen = currentMove
-    ? currentMove.fen_after
-    : currentReel?.puzzle_fen || (moves[0] ? moves[0].fen_before : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
+  const isPuzzleWithFen = Boolean(currentReel?.puzzle_mode && currentReel?.puzzle_fen);
+  const currentMove: MoveEvaluation | null = isPuzzleWithFen ? null : (moves[currentPly] || null);
+  const currentFen = isPuzzleWithFen
+    ? (currentReel?.puzzle_fen as string)
+    : currentMove
+      ? currentMove.fen_after
+      : (moves[0] ? moves[0].fen_before : 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
 
   // Trigger sound when move changes
   const playMoveSound = useCallback((move: MoveEvaluation) => {
@@ -148,6 +166,20 @@ export default function App() {
 
   // Auto-play loop
   useEffect(() => {
+    let cancelled = false;
+    fetchHealth()
+      .then((health) => {
+        if (!cancelled) setEngineActive(health.engine_active);
+      })
+      .catch(() => {
+        // Ignore health check errors when backend is unreachable; feed error handles it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     if (isPlaying) {
       const delay = Math.round(1500 / speed);
       playTimerRef.current = window.setTimeout(() => {
@@ -179,6 +211,20 @@ export default function App() {
   }, [currentIndex, feed, applyReelDefaults]);
 
   // Keyboard navigation
+  useEffect(() => {
+    let cancelled = false;
+    fetchHealth()
+      .then((health) => {
+        if (!cancelled) setEngineActive(health.engine_active);
+      })
+      .catch(() => {
+        // Ignore health check errors when backend is unreachable; feed error handles it.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (isCommentsOpen || isAnalysisOpen || isImportOpen) return;
@@ -312,6 +358,16 @@ export default function App() {
           }}
           onOpenImport={() => setIsImportOpen(true)}
         />
+
+        {!engineActive && (
+          <div
+            role="alert"
+            className="mx-3 mt-12 -mb-10 z-20 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-[11px] font-semibold flex items-center gap-2"
+          >
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>Stockfish unavailable — using material fallback; game import disabled.</span>
+          </div>
+        )}
 
         {/* Reel Content Area */}
         {loading ? (
@@ -467,6 +523,7 @@ export default function App() {
       <ImportModal
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
+        engineActive={engineActive}
         onGameImported={() => {
           loadFeed(activeCategory);
           showToast('Game analyzed and added to feed!');

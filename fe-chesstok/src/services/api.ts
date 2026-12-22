@@ -2,6 +2,22 @@ import { FeedReel, Comment, GameAnalysis, UserGameImport } from '../types';
 
 const API_BASE = '/api';
 
+export interface HealthStatus {
+  status: string;
+  app: string;
+  stockfish_path: string | null;
+  engine_active: boolean;
+  feed_count: number;
+}
+
+export async function fetchHealth(): Promise<HealthStatus> {
+  const res = await fetch(`${API_BASE}/health`);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch health: ${res.statusText}`);
+  }
+  return res.json();
+}
+
 export async function fetchFeed(category?: string): Promise<FeedReel[]> {
   const url = category && category !== 'all' ? `${API_BASE}/feed?category=${category}` : `${API_BASE}/feed`;
   const res = await fetch(url);

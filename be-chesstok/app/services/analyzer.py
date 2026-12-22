@@ -38,6 +38,10 @@ class EngineEvaluator:
         self.default_depth = config.engine.depth
         self._engine: Optional[chess.engine.SimpleEngine] = None
 
+    @property
+    def is_available(self) -> bool:
+        return self._engine is not None
+
     def start(self) -> None:
         if self._engine is not None:
             return

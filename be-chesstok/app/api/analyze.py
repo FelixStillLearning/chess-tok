@@ -13,6 +13,12 @@ router = APIRouter(prefix="/api/analyze", tags=["analyze"])
 
 @router.post("/pgn", response_model=GameAnalysis)
 def analyze_pgn_endpoint(payload: PGNAnalysisRequest) -> GameAnalysis:
+    if not evaluator.is_available:
+        raise HTTPException(
+            status_code=503,
+            detail="Stockfish engine is not available. Import and analysis require Stockfish.",
+        )
+
     try:
         parsed = parse_pgn_text(payload.pgn)
     except Exception as e:

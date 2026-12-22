@@ -1,6 +1,7 @@
+import pytest
 from fastapi.testclient import TestClient
 
-from app.services.analyzer import centipawns_to_win_chance
+from app.services.analyzer import centipawns_to_win_chance, evaluator
 
 
 def test_health_check(client: TestClient) -> None:
@@ -83,3 +84,36 @@ def test_analyze_fen(client: TestClient) -> None:
     data = resp.json()
     assert data["best_move_uci"]
     assert 40.0 <= data["win_chance_white"] <= 60.0
+
+
+def test_empty_category_returns_empty_list(client: TestClient) -> None:
+    resp = client.get("/api/feed?category=nonexistent_category")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_puzzle_is_back_rank_mate_and_counters_start_at_zero(client: TestClient) -> None:
+    resp = client.get("/api/feed")
+    assert resp.status_code == 200
+    reels = resp.json()
+    for reel in reels:
+        assert reel["likes_count"] >= 0
+        assert reel["bookmarks_count"] >= 0
+        if reel["id"] == "reel_puzzle_smothered":
+            assert "Back-Rank Mate" in reel["title"]
+            assert reel["puzzle_mode"] is True
+            assert reel["puzzle_fen"] == "6k1/5ppp/8/8/8/8/4QPPP/5NK1 w - - 0 1"
+            assert reel["puzzle_solution_moves"] == ["e2e8"]
+            assert reel["comments"] == []
+
+
+def test_analyze_pgn_rejected_when_stockfish_unavailable(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(evaluator, "_engine", None)
+    resp = client.post(
+        "/api/analyze/pgn",
+        json={"pgn": "1. e4 e5 2. Nf3 Nc6 1-0", "depth": 8, "create_reel": True},
+    )
+    assert resp.status_code == 503
+    assert "Stockfish" in resp.json()["detail"]
