@@ -10,6 +10,7 @@ jobs:
         python: ["3.13", "3.14"]
     steps:
       - uses: actions/checkout@v4
+      - run: test -x check && test -x .githooks/pre-commit && test -x start.sh
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}

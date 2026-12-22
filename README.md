@@ -114,3 +114,5 @@ Run backend tests:
 cd be-chesstok
 PYTHONPATH=. .venv-linux/bin/pytest tests/ -v
 ```
+
+For local checks, install `be-chesstok/requirements-dev.txt` in the backend virtual environment and run `npm ci` in `fe-chesstok`. Run `./check` from the repository root. Enable the same checks before commits with `git config core.hooksPath .githooks`.
