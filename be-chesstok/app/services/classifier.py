@@ -1,3 +1,5 @@
+import hashlib
+import json
 import math
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -271,7 +273,10 @@ def analyze_game(
     white_acc = calculate_accuracy(white_losses)
     black_acc = calculate_accuracy(black_losses)
 
-    game_id = f"game_{abs(hash(parsed_game.white + parsed_game.black + str(len(parsed_game.moves))))}"
+    identity = json.dumps(
+        [parsed_game.headers, parsed_game.starting_fen, [m.uci for m in parsed_game.moves]], sort_keys=True
+    )
+    game_id = "game_" + hashlib.sha256(identity.encode()).hexdigest()
 
     return GameAnalysis(
         id=game_id,

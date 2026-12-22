@@ -134,29 +134,23 @@ class ReelStorage:
 
     def toggle_like(self, reel_id: str) -> Optional[FeedReel]:
         with self._connect() as conn:
-            row = conn.execute("SELECT is_liked, likes_count FROM reels WHERE id = ?", (reel_id,)).fetchone()
-            if not row:
-                return None
-            new_liked = not bool(row["is_liked"])
-            new_count = max(0, int(row["likes_count"]) + (1 if new_liked else -1))
-            conn.execute(
-                "UPDATE reels SET is_liked = ?, likes_count = ? WHERE id = ?",
-                (int(new_liked), new_count, reel_id),
-            )
-        return self.get_reel(reel_id)
+            row = conn.execute(
+                """UPDATE reels SET is_liked = NOT is_liked,
+                   likes_count = MAX(0, likes_count + CASE WHEN is_liked THEN -1 ELSE 1 END)
+                   WHERE id = ? RETURNING *""",
+                (reel_id,),
+            ).fetchone()
+            return self._hydrate_reel(conn, row) if row else None
 
     def toggle_bookmark(self, reel_id: str) -> Optional[FeedReel]:
         with self._connect() as conn:
-            row = conn.execute("SELECT is_bookmarked, bookmarks_count FROM reels WHERE id = ?", (reel_id,)).fetchone()
-            if not row:
-                return None
-            new_bm = not bool(row["is_bookmarked"])
-            new_count = max(0, int(row["bookmarks_count"]) + (1 if new_bm else -1))
-            conn.execute(
-                "UPDATE reels SET is_bookmarked = ?, bookmarks_count = ? WHERE id = ?",
-                (int(new_bm), new_count, reel_id),
-            )
-        return self.get_reel(reel_id)
+            row = conn.execute(
+                """UPDATE reels SET is_bookmarked = NOT is_bookmarked,
+                   bookmarks_count = MAX(0, bookmarks_count + CASE WHEN is_bookmarked THEN -1 ELSE 1 END)
+                   WHERE id = ? RETURNING *""",
+                (reel_id,),
+            ).fetchone()
+            return self._hydrate_reel(conn, row) if row else None
 
     def add_comment(self, reel_id: str, comment: Comment) -> Optional[Comment]:
         with self._connect() as conn:
